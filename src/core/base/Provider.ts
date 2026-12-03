@@ -14,6 +14,7 @@ import type {
 	RequestBodyObject,
 	ResponsesObject,
 	SchemaObject,
+	SecuritySchemeObject,
 } from '../interface.js';
 
 /**
@@ -61,6 +62,8 @@ export abstract class Provider
 	readonly responses: Record<string, ResponsesObject> = {};
 	/** collection of request bodies indexed by name */
 	readonly requestBodies: Record<string, RequestBodyObject> = {};
+	/** security schemes declared by the document */
+	readonly securitySchemes: Record<string, SecuritySchemeObject> = {};
 	/** collection of API endpoints (operations) indexed by path */
 	readonly apis: Record<string, OperationObject[]> = {};
 
@@ -87,14 +90,22 @@ export abstract class Provider
 		this.requestOptions = initOptions.requestOptions ?? {};
 		this.importClientSource = initOptions.importClientSource ?? '';
 
-		const { enums, schemas, requestBodies, responses, parameters, apis } =
-			this.parse(doc);
+		const {
+			enums,
+			schemas,
+			requestBodies,
+			responses,
+			parameters,
+			securitySchemes,
+			apis,
+		} = this.parse(doc);
 
 		this.enums = enums;
 		this.schemas = schemas;
 		this.responses = responses;
 		this.parameters = parameters;
 		this.requestBodies = requestBodies;
+		this.securitySchemes = securitySchemes;
 		this.apis = apis;
 	}
 

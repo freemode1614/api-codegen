@@ -10,6 +10,7 @@ import type {
 	ParameterObject,
 	SchemaFormatType,
 	SchemaObject,
+	SecuritySchemeObject,
 } from '../core/index.js';
 import { Base, HttpMethods, NonArraySchemaType } from '../core/index.js';
 
@@ -362,13 +363,14 @@ export class V3_1 {
 	}
 
 	public init() {
-		const { components = {}, paths = {} } = this.doc;
+		const { components = {}, paths = {}, security = [] } = this.doc;
 		const enums: EnumSchemaObject[] = [];
 		const {
 			requestBodies = {},
 			responses = {},
 			parameters = {},
 			schemas = {},
+			securitySchemes = {},
 		} = components;
 
 		const schemas_ = Object.keys(schemas).reduce((acc, key) => {
@@ -472,6 +474,7 @@ export class V3_1 {
 							.filter((p): p is ParameterObject => p !== undefined),
 						responses: responseTypes[successCode] ?? [],
 						responseTypes,
+						security: methodObject.security ?? security,
 						requestBody: baseRequestBody,
 					});
 				}
@@ -489,6 +492,10 @@ export class V3_1 {
 			responses: responses_,
 			parameters: parameters_,
 			requestBodies: requestBodies_,
+			securitySchemes: securitySchemes as unknown as Record<
+				string,
+				SecuritySchemeObject
+			>,
 			apis,
 		};
 	}

@@ -12,6 +12,7 @@ import {
 	type ParameterObject,
 	type SchemaFormatType,
 	type SchemaObject,
+	type SecuritySchemeObject,
 } from '../core/index.js';
 
 export class V2 {
@@ -323,7 +324,13 @@ export class V2 {
 	}
 
 	public init() {
-		const { definitions = {}, responses = {}, paths = {} } = this.doc;
+		const {
+			definitions = {},
+			responses = {},
+			paths = {},
+			security = [],
+			securityDefinitions = {},
+		} = this.doc;
 		const enums: EnumSchemaObject[] = [];
 
 		const definitions_ = Object.keys(definitions).reduce((acc, key) => {
@@ -422,6 +429,7 @@ export class V2 {
 							.filter(Boolean),
 						responses: responseTypes[successCode] ?? [],
 						responseTypes,
+						security: methodObject.security ?? security,
 						requestBody:
 							inBody.length > 0
 								? inBodyOnlyHasBody
@@ -471,6 +479,10 @@ export class V2 {
 			responses: responses_,
 			parameters: {},
 			requestBodies: {},
+			securitySchemes: securityDefinitions as unknown as Record<
+				string,
+				SecuritySchemeObject
+			>,
 			apis,
 		};
 	}

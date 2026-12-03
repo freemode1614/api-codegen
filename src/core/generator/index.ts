@@ -13,6 +13,7 @@ import type {
 	PropertySignature,
 	Statement,
 	TypeNode,
+	TypeReferenceNode,
 } from 'typescript';
 import {
 	addSyntheticLeadingComment,
@@ -23,7 +24,13 @@ import {
 	SyntaxKind,
 	factory as t,
 } from 'typescript';
-import type { Adapter, BodyKind } from '../base/Adaptor.js';
+import type {
+	Adapter,
+	AuthArgument,
+	AuthInjection,
+	BodyKind,
+} from '../base/Adaptor.js';
+import { authAccess } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { createErrors } from '../errors.js';
 import type {
@@ -35,6 +42,8 @@ import type {
 	ProviderInitResult,
 	ResponsesObject,
 	SchemaObject,
+	SecurityRequirementObject,
+	SecuritySchemeObject,
 	SingleTypeSchemaObject,
 } from '../interface.js';
 import {
@@ -107,21 +116,25 @@ export class Generator {
 	static toUrlTemplate(
 		path: string,
 		parameters: ParameterObject[],
-		basePath = ''
+		basePath = '',
+		auth?: AuthArgument
 	): Expression {
 		const pathExpression = Generator.toPathTemplate(path, basePath);
 		const queryParameters = parameters.filter(
 			(p) => p.in === ParameterIn.query
 		);
+		const hasAuthQuery = auth?.injections.some(
+			(injection) => injection.location === 'query'
+		);
 
-		if (queryParameters.length === 0) {
+		if (queryParameters.length === 0 && !hasAuthQuery) {
 			return pathExpression;
 		}
 
 		return t.createBinaryExpression(
 			pathExpression,
 			t.createToken(SyntaxKind.PlusToken),
-			Generator.toQueryStringExpression(queryParameters)
+			Generator.toQueryStringExpression(queryParameters, auth)
 		);
 	}
 
@@ -168,7 +181,8 @@ export class Generator {
 	 * values and honouring array `explode` / delimiter styles.
 	 */
 	private static toQueryStringExpression(
-		parameters: ParameterObject[]
+		parameters: ParameterObject[],
+		auth?: AuthArgument
 	): Expression {
 		const statements: Statement[] = [
 			t.createVariableStatement(
@@ -279,6 +293,24 @@ export class Generator {
 					? statement
 					: t.createIfStatement(isNotNull(id), t.createBlock([statement], true))
 			);
+		}
+
+		if (auth) {
+			for (const injection of auth.injections.filter(
+				(item) => item.location === 'query'
+			)) {
+				const access = authAccess(auth, injection.scheme);
+				statements.push(
+					t.createIfStatement(
+						t.createBinaryExpression(
+							access,
+							t.createToken(SyntaxKind.ExclamationEqualsToken),
+							t.createToken(SyntaxKind.NullKeyword)
+						),
+						t.createBlock([append(injection.name, stringify(access))], true)
+					)
+				);
+			}
 		}
 
 		statements.push(
@@ -1128,7 +1160,8 @@ export class Generator {
 		requestBody: MediaTypeObject | undefined,
 		response: MediaTypeObject | undefined,
 		adapter: Adapter,
-		errorMode?: ErrorMode
+		errorMode?: ErrorMode,
+		auth?: AuthArgument
 	): Block {
 		const shouldParseResponseToJSON = 'application/json' === response?.type;
 
@@ -1241,7 +1274,99 @@ export class Generator {
 				bodyKind,
 				bodyContentType,
 				shouldParseResponseToJSON,
-				errorMode
+				errorMode,
+				auth
+			),
+		]);
+	}
+
+	/**
+	 * Resolves effective security requirements into concrete injections.
+	 * Requirements are OR-ed by the spec; we inject every credential the
+	 * caller provides, so either branch of an OR works.
+	 */
+	static toAuthInjections(
+		security: SecurityRequirementObject[] | undefined,
+		schemes: Record<string, SecuritySchemeObject>
+	): AuthInjection[] {
+		const injections: AuthInjection[] = [];
+		const seen = new Set<string>();
+
+		for (const requirement of security ?? []) {
+			for (const schemeName of Object.keys(requirement)) {
+				const scheme = schemes[schemeName];
+				if (!scheme) continue;
+
+				let injection: AuthInjection | undefined;
+				if (scheme.type === 'apiKey' && scheme.in && scheme.name) {
+					injection = {
+						scheme: schemeName,
+						location: scheme.in,
+						name: scheme.name,
+						kind: 'raw',
+					};
+				} else if (scheme.type === 'http') {
+					injection = {
+						scheme: schemeName,
+						location: 'header',
+						name: 'Authorization',
+						kind: scheme.scheme === 'basic' ? 'basic' : 'bearer',
+					};
+				} else if (
+					scheme.type === 'basic' ||
+					scheme.type === 'oauth2' ||
+					scheme.type === 'openIdConnect'
+				) {
+					injection = {
+						scheme: schemeName,
+						location: 'header',
+						name: 'Authorization',
+						kind: scheme.type === 'basic' ? 'basic' : 'bearer',
+					};
+				}
+				if (!injection) continue;
+
+				const key = `${injection.location}:${injection.name}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				injections.push(injection);
+			}
+		}
+
+		return injections;
+	}
+
+	/** `{ [scheme: string]: string | { username: string; password: string } }` */
+	private static authOptionsTypeNode(): TypeNode {
+		return t.createTypeLiteralNode([
+			t.createIndexSignature(
+				undefined,
+				[
+					t.createParameterDeclaration(
+						undefined,
+						undefined,
+						t.createIdentifier('scheme'),
+						undefined,
+						t.createKeywordTypeNode(SyntaxKind.StringKeyword)
+					),
+				],
+				t.createUnionTypeNode([
+					t.createKeywordTypeNode(SyntaxKind.StringKeyword),
+					t.createTypeLiteralNode([
+						t.createPropertySignature(
+							undefined,
+							t.createIdentifier('username'),
+							undefined,
+							t.createKeywordTypeNode(SyntaxKind.StringKeyword)
+						),
+						t.createPropertySignature(
+							undefined,
+							t.createIdentifier('password'),
+							undefined,
+							t.createKeywordTypeNode(SyntaxKind.StringKeyword)
+						),
+					]),
+				])
 			),
 		]);
 	}
@@ -1252,7 +1377,7 @@ export class Generator {
 		options: Omit<ProviderInitOptions, 'docURL' | 'output' | 'requestOptions'>
 	): Statement[] {
 		const statements = [] as Statement[];
-		const { apis, schemas = {}, enums } = parsedDoc;
+		const { apis, schemas = {}, enums, securitySchemes = {} } = parsedDoc;
 
 		const enumNames: string[] = [];
 
@@ -1295,6 +1420,7 @@ export class Generator {
 		// Per-generation unique-name resolver. Lives only for this pass so
 		// repeated runs / dry-runs don't leak state across generations.
 		const reserveUnique = createUniqueNameResolver();
+		let authTypeName: string | undefined;
 
 		for (const uri in apis) {
 			const operations = apis[uri];
@@ -1310,6 +1436,56 @@ export class Generator {
 				} = operation;
 
 				const { parameters = [] } = operation;
+				const authInjections = Generator.toAuthInjections(
+					operation.security,
+					securitySchemes
+				);
+				let authArgument: AuthArgument | undefined;
+				let authTypeReference: TypeReferenceNode | undefined;
+
+				if (authInjections.length > 0) {
+					const typeName =
+						authTypeName ??
+						(() => {
+							let candidate = 'AuthOptions';
+							while (
+								Object.keys(schemas).some(
+									(key) => Base.upperCamelCase(key) === candidate
+								) ||
+								enumNames.includes(candidate)
+							) {
+								candidate += '2';
+							}
+							return candidate;
+						})();
+					if (!authTypeName) {
+						authTypeName = typeName;
+						statements.push(
+							t.createTypeAliasDeclaration(
+								[t.createModifier(SyntaxKind.ExportKeyword)],
+								t.createIdentifier(typeName),
+								undefined,
+								Generator.authOptionsTypeNode()
+							)
+						);
+					}
+
+					const taken = new Set(
+						parameters.map((p) => Base.camelCase(Base.normalize(p.name)))
+					);
+					taken.add('req');
+					let name = 'auth';
+					let suffix = 2;
+					while (taken.has(name)) {
+						name = `auth${suffix}`;
+						suffix++;
+					}
+
+					authArgument = { name, injections: authInjections };
+					authTypeReference = t.createTypeReferenceNode(
+						t.createIdentifier(typeName)
+					);
+				}
 
 				// Add a default request, with no schema.
 				if (requestBody.length === 0) {
@@ -1358,6 +1534,17 @@ export class Generator {
 							...(req?.schema
 								? [Generator.toRequestBodyTypeNode(req.schema)]
 								: []),
+							...(authArgument && authTypeReference
+								? [
+										t.createParameterDeclaration(
+											undefined,
+											undefined,
+											t.createIdentifier(authArgument.name),
+											t.createToken(SyntaxKind.QuestionToken),
+											authTypeReference
+										),
+									]
+								: []),
 						].filter(Boolean) as ParameterDeclaration[],
 						undefined,
 						Generator.bodyBlock(
@@ -1367,7 +1554,8 @@ export class Generator {
 							req,
 							responses[0],
 							adaptor,
-							options.errorMode
+							options.errorMode,
+							authArgument
 						)
 					);
 
@@ -1385,6 +1573,17 @@ export class Generator {
 								tag: 'deprecated',
 							},
 							...Generator.generateParamTags(parameters, req),
+							...(authArgument
+								? [
+										{
+											tag: 'param',
+											paramName: authArgument.name,
+											type: 'AuthOptions',
+											comment:
+												'Optional security credentials, keyed by scheme name',
+										},
+									]
+								: []),
 						].filter(Boolean) as CommentObject[]
 					);
 					statements.push(statement);
