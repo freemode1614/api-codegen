@@ -61,6 +61,14 @@ export interface EnumSchemaObject {
 export interface SingleTypeSchemaObject {
 	// eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
 	type: keyof typeof NonArraySchemaType | string;
+	/** Explicit union from a JSON Schema `type` array (OpenAPI 3.1). */
+	types?: string[];
+	/** JSON Schema `nullable` (OpenAPI 3.0) or `null` in a type array. */
+	nullable?: boolean;
+	/** JSON Schema `const`: the only allowed value. */
+	const?: string | number | boolean;
+	/** Index signature for objects without fixed properties. */
+	additionalProperties?: boolean | SchemaObject;
 	description?: string;
 	allOf?: SchemaObject[];
 	anyOf?: SchemaObject[];
@@ -79,6 +87,7 @@ export interface ArrayTypeSchemaObject {
 	type: keyof typeof ArraySchemaType;
 	items?: SchemaObject;
 	required?: boolean;
+	nullable?: boolean;
 	description?: string;
 	ref?: string;
 }
