@@ -5,6 +5,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { Agent, request } from 'undici';
 import { parse as parseYaml } from 'yaml';
 import { typescriptKeywords } from '../constants/keywords.js';
@@ -349,6 +350,166 @@ export abstract class Base {
 		}
 
 		return Base.parseDoc<T>(await body.text(), source);
+	}
+
+	/**
+	 * Copies external `$ref` targets (other files or remote URLs) into the root
+	 * document and rewrites the refs to local ones. Objects are registered
+	 * before their children are walked, so cycles keep working.
+	 *
+	 * External refs are placed in the component section implied by their
+	 * fragment (`schemas` by default); a generated local `$ref` points at the
+	 * copy.
+	 *
+	 * @param doc - Parsed root document (mutated in place).
+	 * @param source - Absolute path or URL of the root document.
+	 * @param requestInit - Request options for remote refs.
+	 * @returns - The same document with external refs resolved.
+	 */
+	static async bundleExternalRefs<T>(
+		doc: T,
+		source: string,
+		requestInit: FetchDocRequestInit = {}
+	): Promise<T> {
+		const root = doc as Record<string, any>;
+		const isV2 = typeof root.swagger === 'string';
+		const rootURL =
+			Base.resolveSpecURL(source).transport === 'file'
+				? pathToFileURL(source).href
+				: source;
+
+		const docs = new Map<string, unknown>([[rootURL, root]]);
+		const registered = new Map<string, string>();
+
+		const loadDoc = async (url: string): Promise<unknown> => {
+			const cached = docs.get(url);
+			if (cached !== undefined) return cached;
+			const loaded = await Base.fetchDoc(url, requestInit);
+			docs.set(url, loaded);
+			return loaded;
+		};
+
+		const containerFor = (ref: string) => {
+			const section = Base.externalRefSection(ref, isV2);
+			if (isV2) {
+				root[section] ??= {};
+				return {
+					record: root[section] as Record<string, unknown>,
+					prefix: `#/${section}/`,
+				};
+			}
+			root.components ??= {};
+			root.components[section] ??= {};
+			return {
+				record: root.components[section] as Record<string, unknown>,
+				prefix: `#/components/${section}/`,
+			};
+		};
+
+		const register = async (absolute: string): Promise<string> => {
+			const existing = registered.get(absolute);
+			if (existing) return existing;
+
+			const hashIndex = absolute.indexOf('#');
+			const docURL = hashIndex === -1 ? absolute : absolute.slice(0, hashIndex);
+			const fragment = hashIndex === -1 ? '' : absolute.slice(hashIndex);
+			const externalDoc = await loadDoc(docURL);
+			const { record, prefix } = containerFor(fragment);
+			const target = Base.resolveJSONPointer(externalDoc, fragment);
+			if (target === undefined) return `${prefix}unknown`;
+
+			const baseName = Base.externalRefName(fragment, docURL);
+			let name = baseName;
+			let suffix = 2;
+			while (name in record) {
+				name = `${baseName}${suffix}`;
+				suffix++;
+			}
+
+			// Register before walking so self-references resolve to this name.
+			registered.set(absolute, prefix + name);
+			record[name] = target;
+			await walk(target, docURL);
+			return prefix + name;
+		};
+
+		const walk = async (value: unknown, docURL: string): Promise<void> => {
+			if (Array.isArray(value)) {
+				for (const item of value) await walk(item, docURL);
+				return;
+			}
+			if (value === null || typeof value !== 'object') return;
+
+			const object = value as Record<string, any>;
+			if (typeof object.$ref === 'string') {
+				const ref: string = object.$ref;
+				if (ref.startsWith('#') && docURL === rootURL) return;
+				const absolute = ref.startsWith('#')
+					? docURL + ref
+					: new URL(ref, docURL).href;
+				object.$ref = await register(absolute);
+				return;
+			}
+
+			for (const key of Object.keys(object)) {
+				await walk(object[key], docURL);
+			}
+		};
+
+		await walk(root, rootURL);
+		return doc;
+	}
+
+	/** Component section an external ref belongs to. */
+	private static externalRefSection(ref: string, isV2: boolean): string {
+		if (isV2) {
+			if (ref.includes('/parameters/')) return 'parameters';
+			if (ref.includes('/responses/')) return 'responses';
+			return 'definitions';
+		}
+		if (ref.includes('/parameters/')) return 'parameters';
+		if (ref.includes('/responses/')) return 'responses';
+		if (ref.includes('/requestBodies/')) return 'requestBodies';
+		return 'schemas';
+	}
+
+	/** Local component name derived from the ref fragment or file name. */
+	private static externalRefName(fragment: string, docURL: string): string {
+		const segments = fragment
+			.replace(/^#/, '')
+			.split('/')
+			.filter(Boolean)
+			.map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'));
+		let name = segments.at(-1) ?? '';
+		if (!name) {
+			try {
+				name = new URL(docURL).pathname.split('/').pop() ?? '';
+			} catch {
+				name = '';
+			}
+		}
+		name = name
+			.replace(/\.(json|ya?ml)$/i, '')
+			.replace(/[^A-Za-z0-9_.-]/g, '_');
+		return name || 'External';
+	}
+
+	/** Resolves a `#/a/b` JSON pointer inside a parsed document. */
+	private static resolveJSONPointer(doc: unknown, fragment: string): unknown {
+		if (!fragment) return doc;
+		const parts = fragment
+			.replace(/^#\/?/, '')
+			.split('/')
+			.filter(Boolean)
+			.map((part) =>
+				decodeURIComponent(part).replaceAll('~1', '/').replaceAll('~0', '~')
+			);
+		let current: unknown = doc;
+		for (const part of parts) {
+			if (current === null || typeof current !== 'object') return undefined;
+			current = (current as Record<string, unknown>)[part];
+		}
+		return current;
 	}
 
 	/**

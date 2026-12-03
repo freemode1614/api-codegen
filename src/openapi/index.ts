@@ -104,7 +104,7 @@ export async function codeGen(
 	logger.info(`Fetch document from ${initOptions.docURL}`);
 
 	const { transport, source } = Base.resolveSpecURL(initOptions.docURL);
-	const doc =
+	const rawDoc =
 		transport === 'file'
 			? await (async () => {
 					let raw: string;
@@ -123,6 +123,12 @@ export async function codeGen(
 					return Base.parseDoc(raw, source) as unknown;
 				})()
 			: await Base.fetchDoc(source, initOptions.requestOptions);
+
+	const doc = await Base.bundleExternalRefs(
+		rawDoc,
+		source,
+		initOptions.requestOptions
+	);
 
 	const provider = new OpenAPIProvider(initOptions, doc);
 	const {
