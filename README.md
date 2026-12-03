@@ -324,7 +324,7 @@ export type Pet = {
 | `object` | ✅ | Complex nested objects |
 | `array` | ✅ | Nested and multi-dimensional |
 | `enum` | ✅ | Auto-generated TypeScript enums |
-| `oneOf` / `anyOf` | ✅ | Union types with deduplication |
+| `oneOf` / `anyOf` | ✅ | Union types with deduplication; `discriminator.mapping` narrows `oneOf` members |
 | `allOf` | ✅ | Intersection types |
 | `$ref` | ✅ | Local, cross-file and remote URL references; circular refs supported |
 | `binary` / `blob` / `file` | ✅ | File upload types |

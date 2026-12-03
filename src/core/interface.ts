@@ -53,6 +53,12 @@ export interface ReferenceObject {
 	$ref: string;
 }
 
+/** OpenAPI 3 discriminator: property name plus value → schema ref map. */
+export interface DiscriminatorObject {
+	propertyName: string;
+	mapping?: Record<string, string>;
+}
+
 export interface EnumSchemaObject {
 	name: string;
 	enum: (string | number)[];
@@ -73,6 +79,7 @@ export interface SingleTypeSchemaObject {
 	allOf?: SchemaObject[];
 	anyOf?: SchemaObject[];
 	deprecated?: boolean;
+	discriminator?: DiscriminatorObject;
 	enum?: (string | number)[];
 	format?: keyof typeof SchemaFormatType;
 	oneOf?: SchemaObject[];
