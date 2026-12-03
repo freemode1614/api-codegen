@@ -6,6 +6,7 @@
 
 import type {
 	Expression,
+	ObjectLiteralElementLike,
 	PropertyAssignment,
 	Statement,
 	TypeReferenceNode,
@@ -13,6 +14,8 @@ import type {
 import { NodeFlags, SyntaxKind, factory as t } from 'typescript';
 import {
 	Adapter,
+	type AuthArgument,
+	authHeaderEntries,
 	type BodyKind,
 	cookieHeaderExpression,
 } from '../base/Adaptor.js';
@@ -69,7 +72,8 @@ export class AxiosAdapter extends Adapter {
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
 		_shouldUseJSONResponse: boolean,
-		errorMode?: ErrorMode
+		errorMode?: ErrorMode,
+		auth?: AuthArgument
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -78,7 +82,7 @@ export class AxiosAdapter extends Adapter {
 		const inHeader = parameters.filter((p) => p.in === 'header');
 
 		const toLiterlExpression = () => {
-			const headerEntries: PropertyAssignment[] = [];
+			const headerEntries: ObjectLiteralElementLike[] = [];
 			for (const p of inHeader) {
 				headerEntries.push(
 					t.createPropertyAssignment(
@@ -105,13 +109,19 @@ export class AxiosAdapter extends Adapter {
 					)
 				);
 			}
-			if (parameters.some((p) => p.in === 'cookie')) {
+			if (
+				parameters.some((p) => p.in === 'cookie') ||
+				auth?.injections.some((injection) => injection.location === 'cookie')
+			) {
 				headerEntries.push(
 					t.createPropertyAssignment(
 						t.createStringLiteral('Cookie'),
-						cookieHeaderExpression(parameters)
+						cookieHeaderExpression(parameters, auth)
 					)
 				);
+			}
+			if (auth) {
+				headerEntries.push(...authHeaderEntries(auth));
 			}
 
 			const properties: PropertyAssignment[] = [
@@ -174,7 +184,7 @@ export class AxiosAdapter extends Adapter {
 							t.createIdentifier('unknown')
 						) as unknown as TypeReferenceNode,
 					],
-			[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
+			[Generator.toUrlTemplate(uri, parameters, '', auth), toLiterlExpression()]
 		);
 
 		// Axios rejects on non-2xx by default, so `throw` needs no extra code.

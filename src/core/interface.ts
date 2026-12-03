@@ -142,6 +142,20 @@ export enum HttpMethods {
 	TRACE = 'trace',
 }
 
+export type SecuritySchemeObject = {
+	/** `apiKey`, `http`, `oauth2`, `openIdConnect`, or Swagger 2.0 `basic`. */
+	type: string;
+	/** HTTP auth scheme (`bearer` / `basic`). */
+	scheme?: string;
+	/** apiKey location. */
+	in?: 'header' | 'query' | 'cookie';
+	/** apiKey header/query/cookie name. */
+	name?: string;
+};
+
+/** A security requirement: scheme name → required scopes. */
+export type SecurityRequirementObject = Record<string, string[]>;
+
 export type OperationObject = {
 	method: string;
 	summary?: string;
@@ -154,6 +168,8 @@ export type OperationObject = {
 	responses: MediaTypeObject[];
 	/** Every declared status code, including error responses. */
 	responseTypes?: ResponsesObject;
+	/** Effective security requirements (operation-level, else document-level). */
+	security?: SecurityRequirementObject[];
 	deprecated?: boolean;
 };
 
@@ -211,5 +227,6 @@ export interface ProviderInitResult {
 	readonly parameters: Record<string, ParameterObject>;
 	readonly responses: Record<string, ResponsesObject>;
 	readonly requestBodies: Record<string, RequestBodyObject>;
+	readonly securitySchemes: Record<string, SecuritySchemeObject>;
 	readonly apis: PathsObject;
 }

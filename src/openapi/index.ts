@@ -125,8 +125,15 @@ export async function codeGen(
 			: await Base.fetchDoc(source, initOptions.requestOptions);
 
 	const provider = new OpenAPIProvider(initOptions, doc);
-	const { enums, schemas, parameters, responses, requestBodies, apis } =
-		provider;
+	const {
+		enums,
+		schemas,
+		parameters,
+		responses,
+		requestBodies,
+		securitySchemes,
+		apis,
+	} = provider;
 
 	const adaptor = getAdaptor(initOptions.adaptor ?? ads.fetch);
 	const code = await Generator.genCode(
@@ -136,6 +143,7 @@ export async function codeGen(
 			parameters,
 			responses,
 			requestBodies,
+			securitySchemes,
 			apis,
 		},
 		initOptions,

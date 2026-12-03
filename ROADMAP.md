@@ -83,7 +83,7 @@
 目标：从「能生成」到「生成出来敢在生产用」。
 
 - **错误契约**（已完成 2026-12）：`errorMode` 可选 `throw`（抛带 status/body 的错误）或 `result`（返回判别联合）；默认保持现状，`fetch` 原样返回、`axios` 默认拒绝非 2xx。
-- **鉴权**：读取 `securitySchemes`，生成 header/query/cookie 注入，或提供明确的自定义 hook；README 给出 axios/fetch 两种接法。
+- **鉴权**（已完成 2026-12）：读取 `securitySchemes` / 2.0 `securityDefinitions`，按 operation 生效的 security 生成可选 `auth` 参数；支持 apiKey（header/query/cookie）、http bearer/basic、oauth2/openIdConnect。OR 需求下传哪个就注入哪个。
 - **外部 `$ref`**：跨文件、远程 URL 的引用解析；循环引用继续支持。
 - **判别联合**：`discriminator.mapping` → 可辨识联合类型。
 - **多文件输出**：按 tag 或用户配置拆分文件；若后续插件能力落地，优先复用 `writeFile` hook。

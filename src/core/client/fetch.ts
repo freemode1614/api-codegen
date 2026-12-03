@@ -1,9 +1,16 @@
 /* eslint-disable unicorn/prefer-spread */
 
-import type { Expression, PropertyAssignment, Statement } from 'typescript';
+import type {
+	Expression,
+	ObjectLiteralElementLike,
+	PropertyAssignment,
+	Statement,
+} from 'typescript';
 import { SyntaxKind, factory as t } from 'typescript';
 import {
 	Adapter,
+	type AuthArgument,
+	authHeaderEntries,
 	type BodyKind,
 	cookieHeaderExpression,
 } from '../base/Adaptor.js';
@@ -49,7 +56,8 @@ export class FetchAdapter extends Adapter {
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
 		shouldUseJSONResponse: boolean,
-		errorMode?: ErrorMode
+		errorMode?: ErrorMode,
+		auth?: AuthArgument
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -63,7 +71,7 @@ export class FetchAdapter extends Adapter {
 		 * @returns - The constructed fetch options object
 		 */
 		const toLiterlExpression = () => {
-			const headerEntries: PropertyAssignment[] = [];
+			const headerEntries: ObjectLiteralElementLike[] = [];
 			for (const p of inHeader) {
 				headerEntries.push(
 					t.createPropertyAssignment(
@@ -90,13 +98,19 @@ export class FetchAdapter extends Adapter {
 					)
 				);
 			}
-			if (parameters.some((p) => p.in === 'cookie')) {
+			if (
+				parameters.some((p) => p.in === 'cookie') ||
+				auth?.injections.some((injection) => injection.location === 'cookie')
+			) {
 				headerEntries.push(
 					t.createPropertyAssignment(
 						t.createStringLiteral('Cookie'),
-						cookieHeaderExpression(parameters)
+						cookieHeaderExpression(parameters, auth)
 					)
 				);
+			}
+			if (auth) {
+				headerEntries.push(...authHeaderEntries(auth));
 			}
 
 			const properties: PropertyAssignment[] = [
@@ -167,7 +181,7 @@ export class FetchAdapter extends Adapter {
 		const fetchCall = t.createCallExpression(
 			t.createIdentifier(adapter.name),
 			undefined,
-			[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
+			[Generator.toUrlTemplate(uri, parameters, '', auth), toLiterlExpression()]
 		);
 		const responseProp = (name: string): Expression =>
 			t.createPropertyAccessExpression(

@@ -132,6 +132,33 @@ config) for an explicit contract:
 apicodegen ./openapi.json --error-mode result -o ./src/api.ts
 ```
 
+### Authentication
+
+When the spec declares `securitySchemes` (or Swagger 2.0
+`securityDefinitions`), secured operations get an extra optional `auth`
+argument:
+
+```ts
+export type AuthOptions = {
+  [scheme: string]: string | { username: string; password: string };
+};
+```
+
+- `apiKey` → sent as a header, query parameter or cookie using the scheme's `name`.
+- `http` bearer / `oauth2` / `openIdConnect` → `Authorization: Bearer <token>`.
+- `http` basic → `Authorization: Basic <base64>` from `{ username, password }`.
+
+The same call shape works for both adaptors:
+
+```ts
+await getPet({ petId: '1' }, { BearerAuth: 'token' });
+await getPet({ petId: '1' }, { BasicAuth: { username: 'u', password: 'p' } });
+```
+
+Only credentials you pass are injected; omitting `auth` sends the request
+unauthenticated. Operations that opt out with `security: []` get no `auth`
+argument.
+
 ---
 
 ## 🔌 Vite Plugin

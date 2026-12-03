@@ -4,7 +4,11 @@
  * @description Base adapter implementation for various code generation tools
  */
 
-import type { Expression, Statement } from 'typescript';
+import type {
+	Expression,
+	ObjectLiteralElementLike,
+	Statement,
+} from 'typescript';
 import { SyntaxKind, factory as t } from 'typescript';
 import type {
 	ErrorMode,
@@ -14,11 +18,126 @@ import type {
 import { Base } from './Base.js';
 
 /**
+ * How a security scheme is injected into a generated request.
+ */
+export type AuthInjection = {
+	/** Key into the generated `AuthOptions` object. */
+	scheme: string;
+	location: 'header' | 'query' | 'cookie';
+	/** Header / query / cookie name. */
+	name: string;
+	/** `raw` = direct value, `bearer` = `Bearer <token>`, `basic` = base64 pair. */
+	kind: 'raw' | 'bearer' | 'basic';
+};
+
+/** The generated auth argument: parameter name plus its injections. */
+export type AuthArgument = {
+	name: string;
+	injections: AuthInjection[];
+};
+
+/** `auth?.["scheme"]` */
+export function authAccess(auth: AuthArgument, scheme: string): Expression {
+	return t.createElementAccessChain(
+		t.createIdentifier(auth.name),
+		t.createToken(SyntaxKind.QuestionDotToken),
+		t.createStringLiteral(scheme)
+	);
+}
+
+/**
+ * Header entries (conditional spreads) for auth schemes sent as headers.
+ */
+export function authHeaderEntries(
+	auth: AuthArgument
+): ObjectLiteralElementLike[] {
+	return auth.injections
+		.filter((injection) => injection.location === 'header')
+		.map((injection) => {
+			const access = authAccess(auth, injection.scheme);
+			const hasValue = t.createBinaryExpression(
+				access,
+				t.createToken(SyntaxKind.ExclamationEqualsToken),
+				t.createToken(SyntaxKind.NullKeyword)
+			);
+
+			let value: Expression;
+			let condition = hasValue;
+			if (injection.kind === 'basic') {
+				condition = t.createBinaryExpression(
+					access,
+					t.createToken(SyntaxKind.AmpersandAmpersandToken),
+					t.createBinaryExpression(
+						t.createTypeOfExpression(access),
+						t.createToken(SyntaxKind.EqualsEqualsEqualsToken),
+						t.createStringLiteral('object')
+					)
+				);
+				const credentials = t.createTemplateExpression(
+					t.createTemplateHead(''),
+					[
+						t.createTemplateSpan(
+							t.createPropertyAccessExpression(access, 'username'),
+							t.createTemplateMiddle(':')
+						),
+						t.createTemplateSpan(
+							t.createPropertyAccessExpression(access, 'password'),
+							t.createTemplateTail('')
+						),
+					]
+				);
+				value = t.createTemplateExpression(t.createTemplateHead('Basic '), [
+					t.createTemplateSpan(
+						t.createCallExpression(t.createIdentifier('btoa'), undefined, [
+							credentials,
+						]),
+						t.createTemplateTail('')
+					),
+				]);
+			} else if (injection.kind === 'bearer') {
+				value = t.createTemplateExpression(t.createTemplateHead('Bearer '), [
+					t.createTemplateSpan(
+						t.createCallExpression(t.createIdentifier('String'), undefined, [
+							access,
+						]),
+						t.createTemplateTail('')
+					),
+				]);
+			} else {
+				value = t.createCallExpression(
+					t.createIdentifier('String'),
+					undefined,
+					[access]
+				);
+			}
+
+			return t.createSpreadAssignment(
+				t.createConditionalExpression(
+					condition,
+					t.createToken(SyntaxKind.QuestionToken),
+					t.createObjectLiteralExpression(
+						[
+							t.createPropertyAssignment(
+								t.createStringLiteral(injection.name),
+								value
+							),
+						],
+						false
+					),
+					t.createToken(SyntaxKind.ColonToken),
+					t.createObjectLiteralExpression([], false)
+				)
+			);
+		});
+}
+
+/**
  * Builds a `Cookie` header value from OpenAPI cookie parameters.
  * Undefined/null values are filtered out at runtime.
  */
 export function cookieHeaderExpression(
-	parameters: ParameterObject[]
+	parameters: ParameterObject[],
+	auth?: AuthArgument
 ): Expression {
 	const entries = parameters
 		.filter((p) => p.in === 'cookie')
@@ -54,11 +173,48 @@ export function cookieHeaderExpression(
 			);
 		});
 
+	const authEntries = auth
+		? auth.injections
+				.filter((injection) => injection.location === 'cookie')
+				.map((injection) => {
+					const access = authAccess(auth, injection.scheme);
+					return t.createConditionalExpression(
+						t.createBinaryExpression(
+							access,
+							t.createToken(SyntaxKind.ExclamationEqualsToken),
+							t.createToken(SyntaxKind.NullKeyword)
+						),
+						t.createToken(SyntaxKind.QuestionToken),
+						t.createTemplateExpression(
+							t.createTemplateHead(`${injection.name}=`),
+							[
+								t.createTemplateSpan(
+									t.createCallExpression(
+										t.createIdentifier('encodeURIComponent'),
+										undefined,
+										[
+											t.createCallExpression(
+												t.createIdentifier('String'),
+												undefined,
+												[access]
+											),
+										]
+									),
+									t.createTemplateTail('')
+								),
+							]
+						),
+						t.createToken(SyntaxKind.ColonToken),
+						t.createStringLiteral('')
+					);
+				})
+		: [];
+
 	return t.createCallExpression(
 		t.createPropertyAccessExpression(
 			t.createCallExpression(
 				t.createPropertyAccessExpression(
-					t.createArrayLiteralExpression(entries, true),
+					t.createArrayLiteralExpression([...entries, ...authEntries], true),
 					t.createIdentifier('filter')
 				),
 				undefined,
@@ -124,6 +280,7 @@ export abstract class Adapter {
 	 * @param {string | undefined} bodyContentType - The Content-Type header to set (undefined means "let the runtime decide", e.g. for multipart with boundary)
 	 * @param {boolean} useJSONResponse - Flag indicating whether the response should be parsed as JSON
 	 * @param {ErrorMode | undefined} errorMode - Non-2xx handling (undefined keeps current behaviour)
+	 * @param {AuthArgument} auth - Security credentials to inject (if any)
 	 * @returns {Statement[]} An array of TypeScript AST statements representing the generated code
 	 */
 	abstract client(
@@ -136,6 +293,7 @@ export abstract class Adapter {
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
 		useJSONResponse: boolean,
-		errorMode?: ErrorMode
+		errorMode?: ErrorMode,
+		auth?: AuthArgument
 	): Statement[];
 }
