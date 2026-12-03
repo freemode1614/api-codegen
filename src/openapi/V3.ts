@@ -214,10 +214,11 @@ export class V3 {
 		}
 
 		if (this.isOpenAPIArraySchema(schema)) {
-			const { type, description, items, required } = schema;
+			const { type, description, items, required, nullable } = schema;
 
 			return {
 				type,
+				nullable,
 				required: !!required,
 				description,
 				items: this.toBaseSchema(items, enums, schemaKey, upLevelSchemaKey),
@@ -261,6 +262,7 @@ export class V3 {
 						: Base.isBooleanEnum(schema as unknown as SchemaObject)
 							? 'boolean'
 							: enumObject.name,
+					nullable: schema.nullable,
 					required,
 					description,
 					deprecated,
@@ -273,6 +275,12 @@ export class V3 {
 
 			return {
 				type: type as unknown as NonArraySchemaType,
+				nullable: schema.nullable,
+				additionalProperties:
+					schema.additionalProperties &&
+					typeof schema.additionalProperties === 'object'
+						? this.toBaseSchema(schema.additionalProperties, enums)
+						: schema.additionalProperties,
 				required,
 				description,
 				deprecated,

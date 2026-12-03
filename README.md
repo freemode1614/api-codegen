@@ -312,7 +312,7 @@ export type Pet = {
 |---------|--------|-------|
 | OpenAPI 2.0 (Swagger) | ✅ | |
 | OpenAPI 3.0 | ✅ | |
-| OpenAPI 3.1 | ⚠️ | Core schemas work; `type` arrays, `const`, and webhooks are planned |
+| OpenAPI 3.1 | ⚠️ | `type` arrays, `const`, and `additionalProperties` supported; webhooks are not modelled |
 
 ---
 

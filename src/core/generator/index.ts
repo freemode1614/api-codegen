@@ -287,7 +287,61 @@ export class Generator {
 	}
 
 	static toTypeNode(schema: SchemaObject): TypeNode {
+		if ('const' in schema && schema.const !== undefined) {
+			return Generator.toLiteralTypeNode(schema.const);
+		}
+
+		const base = Generator.toTypeNodeInner(schema);
+		if ((schema as SingleTypeSchemaObject).nullable) {
+			return t.createUnionTypeNode([
+				base,
+				t.createLiteralTypeNode(t.createNull()),
+			]);
+		}
+		return base;
+	}
+
+	private static toLiteralTypeNode(value: string | number | boolean): TypeNode {
+		if (typeof value === 'string') {
+			return t.createLiteralTypeNode(t.createStringLiteral(value));
+		}
+		if (typeof value === 'number') {
+			return t.createLiteralTypeNode(t.createNumericLiteral(value));
+		}
+		return t.createLiteralTypeNode(value ? t.createTrue() : t.createFalse());
+	}
+
+	private static primitiveTypeNode(type: string): TypeNode {
+		switch (type) {
+			case NonArraySchemaType.string:
+				return t.createToken(SyntaxKind.StringKeyword);
+			case NonArraySchemaType.integer:
+			case NonArraySchemaType.number:
+				return t.createToken(SyntaxKind.NumberKeyword);
+			case NonArraySchemaType.boolean:
+				return t.createToken(SyntaxKind.BooleanKeyword);
+			case NonArraySchemaType.object:
+				return t.createTypeReferenceNode(t.createIdentifier('Record'), [
+					t.createToken(SyntaxKind.StringKeyword),
+					t.createToken(SyntaxKind.UnknownKeyword),
+				]);
+			default:
+				return t.createTypeReferenceNode(
+					t.createIdentifier(Base.upperCamelCase(type))
+				);
+		}
+	}
+
+	private static toTypeNodeInner(schema: SchemaObject): TypeNode {
 		const { type, ref } = schema;
+
+		const unionTypes = (schema as SingleTypeSchemaObject).types;
+		if (unionTypes && unionTypes.length > 0) {
+			const nodes = Generator.deduplicateTypes(
+				unionTypes.map((name) => Generator.primitiveTypeNode(name))
+			);
+			return nodes.length === 1 ? nodes[0] : t.createUnionTypeNode(nodes);
+		}
 
 		if (ref) {
 			const identify = Base.ref2name(ref);
@@ -305,10 +359,16 @@ export class Generator {
 			}
 			case NonArraySchemaType.object: {
 				const propsCount = Object.keys(schema.properties ?? {}).length;
+				const additional = (schema as SingleTypeSchemaObject)
+					.additionalProperties;
+				const additionalValue =
+					additional && additional !== true
+						? Generator.toTypeNode(additional)
+						: t.createToken(SyntaxKind.UnknownKeyword);
 				if (!schema.properties || propsCount === 0) {
 					return t.createTypeReferenceNode(t.createIdentifier('Record'), [
 						t.createToken(SyntaxKind.StringKeyword),
-						t.createToken(SyntaxKind.UnknownKeyword),
+						additionalValue,
 					]);
 				}
 
@@ -317,7 +377,7 @@ export class Generator {
 				// schema's `required` array (#44).
 				const required = Array.isArray(schema.required) ? schema.required : [];
 
-				return t.createTypeLiteralNode(
+				const literal = t.createTypeLiteralNode(
 					props.map((propKey) => {
 						const propSchema = schema.properties![propKey];
 						return t.createPropertySignature(
@@ -330,6 +390,22 @@ export class Generator {
 						);
 					})
 				);
+
+				const additionalProps = (schema as SingleTypeSchemaObject)
+					.additionalProperties;
+				if (additionalProps === undefined || additionalProps === false) {
+					return literal;
+				}
+
+				return t.createIntersectionTypeNode([
+					literal,
+					t.createTypeReferenceNode(t.createIdentifier('Record'), [
+						t.createToken(SyntaxKind.StringKeyword),
+						additionalProps === true
+							? t.createToken(SyntaxKind.UnknownKeyword)
+							: Generator.toTypeNode(additionalProps),
+					]),
+				]);
 			}
 			case NonArraySchemaType.integer:
 			case NonArraySchemaType.number:
