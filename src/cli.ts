@@ -17,6 +17,7 @@ interface CLIOptions {
 	output?: string;
 	adaptor?: 'fetch' | 'axios';
 	errorMode?: 'throw' | 'result';
+	splitBy?: 'tag';
 	baseURL?: string;
 	importClientSource?: string;
 	watch?: boolean;
@@ -115,6 +116,10 @@ cli
 		'--error-mode <mode>',
 		'Non-2xx handling in generated clients (throw|result, default: as-is)'
 	)
+	.option(
+		'--split-by <mode>',
+		'Split output into one file per tag (tag; default: single file)'
+	)
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
 	.option('-v, --verbose', 'Enable verbose logging')
@@ -133,6 +138,7 @@ cli
 		if (options.output) cliOptions.output = options.output;
 		if (options.adaptor) cliOptions.adaptor = options.adaptor;
 		if (options.errorMode) cliOptions.errorMode = options.errorMode;
+		if (options.splitBy) cliOptions.splitBy = options.splitBy;
 		if (options.baseURL) cliOptions.baseURL = options.baseURL;
 		if (options.verbose) cliOptions.verbose = options.verbose;
 		if (options.watch) cliOptions.watch = options.watch;

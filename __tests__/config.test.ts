@@ -154,6 +154,7 @@ describe('config', () => {
 			process.env.APICODEGEN_VERBOSE = 'true';
 			process.env.APICODEGEN_ADAPTOR = 'axios';
 			process.env.APICODEGEN_ERROR_MODE = 'result';
+			process.env.APICODEGEN_SPLIT_BY = 'tag';
 
 			const result = await loadConfig({
 				cwd: TEST_DIR,
@@ -165,6 +166,7 @@ describe('config', () => {
 			expect(result.verbose).toBe(true);
 			expect(result.adaptor).toBe('axios');
 			expect(result.errorMode).toBe('result');
+			expect(result.splitBy).toBe('tag');
 		});
 
 		it('ignores invalid error modes from the environment', async () => {
@@ -392,12 +394,13 @@ describe('config', () => {
 			expect(result).toEqual({});
 		});
 
-		it('forwards spec, output, adaptor, errorMode, baseURL, verbose', () => {
+		it('forwards spec, output, adaptor, errorMode, splitBy, baseURL, verbose', () => {
 			const result = configToCLIOptions({
 				spec: './spec.json',
 				output: './out.ts',
 				adaptor: 'fetch',
 				errorMode: 'result',
+				splitBy: 'tag',
 				baseURL: 'https://api.example.com',
 				verbose: true,
 			} as ApicodegenConfig);
@@ -406,6 +409,7 @@ describe('config', () => {
 				output: './out.ts',
 				adaptor: 'fetch',
 				errorMode: 'result',
+				splitBy: 'tag',
 				baseURL: 'https://api.example.com',
 				verbose: true,
 			});

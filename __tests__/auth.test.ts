@@ -134,8 +134,9 @@ describe('security schemes', () => {
 		expect(code).toContain('[scheme: string]');
 		expect(code).toContain('username: string');
 		expect(code).toContain('password: string');
-		expect(code).toMatch(/listPetsUsingGet\(auth\?: AuthOptions\)/);
-		expect(code).toContain('getOpenUsingGet()');
+		expect(code).toMatch(/listPetsUsingGet\(\s*auth\?: AuthOptions/);
+		expect(code).toContain('options?: RequestOptions');
+		expect(code).toMatch(/getOpenUsingGet\(\s*options\?: RequestOptions/);
 	});
 
 	it('injects header, query and cookie api keys plus bearer and basic auth', async () => {
@@ -220,6 +221,7 @@ describe('security schemes', () => {
 		const code = await generate(v2spec);
 		expect(code).toContain('X-Key');
 		expect(code).toContain('auth?.["api_key"]');
-		expect(code).toMatch(/listPetsUsingGet\(auth\?: AuthOptions\)/);
+		expect(code).toMatch(/listPetsUsingGet\(\s*auth\?: AuthOptions/);
+		expect(code).toContain('options?: RequestOptions');
 	});
 });

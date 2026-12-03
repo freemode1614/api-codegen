@@ -36,6 +36,84 @@ export type AuthArgument = {
 	injections: AuthInjection[];
 };
 
+/** The generated request-options argument (`signal`, `headers`, `timeout`). */
+export type RequestControl = {
+	/** Parameter name in the generated function, e.g. `options`. */
+	name: string;
+};
+
+/** `options?.name` */
+export function optionalAccess(
+	control: RequestControl,
+	name: string
+): Expression {
+	return t.createPropertyAccessChain(
+		t.createIdentifier(control.name),
+		t.createToken(SyntaxKind.QuestionDotToken),
+		t.createIdentifier(name)
+	);
+}
+
+/**
+ * `options?.signal && options?.timeout ? AbortSignal.any([...]) : ...`,
+ * combining a caller signal with a timeout when both are present.
+ */
+export function fetchSignalExpression(control: RequestControl): Expression {
+	const signal = optionalAccess(control, 'signal');
+	const timeout = optionalAccess(control, 'timeout');
+	const timeoutSignal = () =>
+		t.createCallExpression(
+			t.createPropertyAccessExpression(
+				t.createIdentifier('AbortSignal'),
+				t.createIdentifier('timeout')
+			),
+			undefined,
+			[timeout]
+		);
+	const both = t.createCallExpression(
+		t.createPropertyAccessExpression(
+			t.createIdentifier('AbortSignal'),
+			t.createIdentifier('any')
+		),
+		undefined,
+		[t.createArrayLiteralExpression([signal, timeoutSignal()])]
+	);
+
+	return t.createConditionalExpression(
+		signal,
+		t.createToken(SyntaxKind.QuestionToken),
+		t.createConditionalExpression(
+			timeout,
+			t.createToken(SyntaxKind.QuestionToken),
+			both,
+			t.createToken(SyntaxKind.ColonToken),
+			signal
+		),
+		t.createToken(SyntaxKind.ColonToken),
+		t.createConditionalExpression(
+			timeout,
+			t.createToken(SyntaxKind.QuestionToken),
+			timeoutSignal(),
+			t.createToken(SyntaxKind.ColonToken),
+			t.createIdentifier('undefined')
+		)
+	);
+}
+
+/**
+ * Header entries plus a spread of caller-supplied headers.
+ */
+export function withRequestHeaders(
+	entries: ObjectLiteralElementLike[],
+	control: RequestControl | undefined
+): ObjectLiteralElementLike[] {
+	if (!control) return entries;
+	return [
+		...entries,
+		t.createSpreadAssignment(optionalAccess(control, 'headers')),
+	];
+}
+
 /** `auth?.["scheme"]` */
 export function authAccess(auth: AuthArgument, scheme: string): Expression {
 	return t.createElementAccessChain(
@@ -281,6 +359,7 @@ export abstract class Adapter {
 	 * @param {boolean} useJSONResponse - Flag indicating whether the response should be parsed as JSON
 	 * @param {ErrorMode | undefined} errorMode - Non-2xx handling (undefined keeps current behaviour)
 	 * @param {AuthArgument} auth - Security credentials to inject (if any)
+	 * @param {RequestControl} requestControl - Request options argument (if any)
 	 * @returns {Statement[]} An array of TypeScript AST statements representing the generated code
 	 */
 	abstract client(
@@ -294,6 +373,7 @@ export abstract class Adapter {
 		bodyContentType: string | undefined,
 		useJSONResponse: boolean,
 		errorMode?: ErrorMode,
-		auth?: AuthArgument
+		auth?: AuthArgument,
+		requestControl?: RequestControl
 	): Statement[];
 }

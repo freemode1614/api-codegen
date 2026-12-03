@@ -165,8 +165,7 @@ describe('JSDoc param tags from path/query/header parameters', () => {
 				},
 			})
 		);
-		const m = code.match(/@param\s+(\{[^}]+\}\s+)?q[^@]*?unknown/);
-		expect(m).not.toBeNull();
+		expect(code).toMatch(/@param\s+\{unknown\}\s+q/);
 	});
 
 	it('normalizes parameter names with special characters', async () => {

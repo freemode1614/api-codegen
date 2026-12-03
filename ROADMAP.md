@@ -80,14 +80,16 @@
 
 ### v0.3.0 — 客户端质量（约 4–6 周）
 
+**状态：功能已完成（2026-12）；3 个真实 spec 的类型检查矩阵待补。**
+
 目标：从「能生成」到「生成出来敢在生产用」。
 
 - **错误契约**（已完成 2026-12）：`errorMode` 可选 `throw`（抛带 status/body 的错误）或 `result`（返回判别联合）；默认保持现状，`fetch` 原样返回、`axios` 默认拒绝非 2xx。
 - **鉴权**（已完成 2026-12）：读取 `securitySchemes` / 2.0 `securityDefinitions`，按 operation 生效的 security 生成可选 `auth` 参数；支持 apiKey（header/query/cookie）、http bearer/basic、oauth2/openIdConnect。OR 需求下传哪个就注入哪个。
 - **外部 `$ref`**（已完成 2026-12）：跨文件与远程 URL 的引用在解析前被收进根文档并改写为本地 `$ref`；循环引用、相对路径、组件各分区（schemas/parameters/responses/requestBodies）都支持。远程引用复用主文档的请求选项。
 - **判别联合**（已完成 2026-12）：`oneOf` + `discriminator.mapping` 时，成员类型与判别属性的字面量取交集（`Cat & { petType: 'cat' }`），生成可收窄的联合；无 mapping 时保持普通 union。3.0 / 3.1 均支持，2.0 的字符串 `discriminator` 也能读取。
-- **多文件输出**：按 tag 或用户配置拆分文件；若后续插件能力落地，优先复用 `writeFile` hook。
-- **请求控制**：生成函数接受 `signal`、额外 headers、fetch 超时；保持零运行时依赖。
+- **多文件输出**（已完成 2026-12）：`splitBy: 'tag'`（CLI `--split-by tag`、env `APICODEGEN_SPLIT_BY`）把输出目录拆成 `index.ts`、`types.ts`、每个 tag 一个文件；共享类型统一在 `types.ts`，Vite 插件也写同样的文件。
+- **请求控制**（已完成 2026-12）：每个生成函数追加可选 `options?: RequestOptions`（`signal` / `headers` / `timeout`）。headers 覆盖生成的同名头；fetch 用 `AbortSignal.any` 合并 signal 与超时，axios 映射到原生 config，仍保持零运行时依赖。
 
 **完成标准**：至少 3 个真实 spec（Petstore 3.1、GitHub、一个 FastAPI 导出）生成后类型检查通过，且错误分支有测试。
 

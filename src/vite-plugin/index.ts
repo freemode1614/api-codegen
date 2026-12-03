@@ -26,6 +26,8 @@ export type ApiCodeGenPluginOptions = {
 	adaptor?: 'fetch' | 'axios';
 	/** Non-2xx handling in generated clients (throw|result; default: as-is) */
 	errorMode?: 'throw' | 'result';
+	/** Split output into one file per tag (default: single file) */
+	splitBy?: 'tag';
 	/** Base URL for API endpoints */
 	baseURL?: string;
 	/** Custom client import source path */
@@ -138,7 +140,9 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 		const resolvedCacheDir =
 			cacheDir ??
 			path.join(process.cwd(), 'node_modules', '.cache', 'apicodegen');
-		const codegenCache = cache ? new CodegenCache(resolvedCacheDir) : null;
+		// Multi-file output is written alongside the index; skip the single-file cache.
+		const codegenCache =
+			cache && !config.splitBy ? new CodegenCache(resolvedCacheDir) : null;
 
 		const optionsHash = CodegenCache.hashOptions({
 			name,
@@ -146,6 +150,7 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 			output: config.output,
 			adaptor: config.adaptor,
 			errorMode: config.errorMode,
+			splitBy: config.splitBy,
 			baseURL: config.baseURL,
 			importClientSource: config.importClientSource,
 		});
@@ -210,6 +215,14 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 		}
 
 		if (config.output) {
+			if (result.files) {
+				const dir = path.dirname(config.output);
+				for (const [name, content] of Object.entries(result.files)) {
+					if (name !== 'index.ts') {
+						await fs.outputFile(path.join(dir, name), content);
+					}
+				}
+			}
 			await fs.outputFile(config.output, result.code);
 		}
 

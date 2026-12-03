@@ -99,6 +99,7 @@ pnpm add -D @moccona/apicodegen
 | `--adaptor` | `-a` | HTTP client (`fetch` or `axios`) | `fetch` |
 | `--baseURL` | `-b` | API base URL | - |
 | `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
+| `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
@@ -117,6 +118,9 @@ apicodegen ./openapi.json -a axios -b https://api.example.com -o ./src/api.ts
 
 # Watch mode for development
 apicodegen ./openapi.json -w -o ./src/api.ts -v
+
+# One file per tag: types.ts, pets.ts, store.ts, index.ts
+apicodegen ./openapi.json --split-by tag -o ./src/api
 ```
 
 ### Error handling
@@ -159,6 +163,45 @@ Only credentials you pass are injected; omitting `auth` sends the request
 unauthenticated. Operations that opt out with `security: []` get no `auth`
 argument.
 
+### Request control
+
+Every generated function takes an optional trailing `options` argument:
+
+```ts
+export type RequestOptions = {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  timeout?: number;
+};
+
+await getPet({ petId: '1' }, { signal: controller.signal, timeout: 5_000 });
+await getPet({ petId: '1' }, { headers: { 'X-Request-Id': requestId } });
+await getPet({ petId: '1' }, { BearerAuth: 'token' }, { timeout: 5_000 });
+```
+
+- `headers` are merged over generated ones, so callers can override or add.
+- For `fetch`, `timeout` and `signal` are combined with `AbortSignal.any`;
+  either one alone works.
+- For `axios`, `signal` and `timeout` map to the native axios config.
+
+### Multi-file output
+
+`--split-by tag` (config `splitBy: 'tag'`, env `APICODEGEN_SPLIT_BY=tag`)
+treats `--output` as a directory and writes:
+
+```
+src/api/
+  index.ts     # re-exports types and every tag file
+  types.ts     # enums and schema type aliases
+  pets.ts      # functions tagged "pets"
+  store.ts     # functions tagged "store"
+  default.ts   # operations without tags
+```
+
+Each tag file imports shared types from `./types.js`; operations keep their
+first tag as the file name. The Vite plugin writes the same files next to its
+`output` path.
+
 ---
 
 ## 🔌 Vite Plugin
@@ -195,6 +238,7 @@ export default defineConfig({
 | `output` | `string` | Yes | Output file path |
 | `adaptor` | `'fetch' \| 'axios'` | No | HTTP client (default: `fetch`) |
 | `errorMode` | `'throw' \| 'result'` | No | Non-2xx handling (default: leave response as-is) |
+| `splitBy` | `'tag'` | No | Write `types.ts` + one file per tag next to `output` |
 | `baseURL` | `string` | No | API base URL |
 | `importClientSource` | `string` | No | Custom client import source |
 | `verbose` | `boolean` | No | Enable verbose logging |
