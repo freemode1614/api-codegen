@@ -34,7 +34,11 @@ export class V3_1 {
 	private isOpenAPIArraySchema(
 		schema: OpenAPIV3_1.SchemaObject
 	): schema is OpenAPIV3_1.ArraySchemaObject {
-		return typeof schema === 'object' && schema.type === 'array';
+		if (typeof schema !== 'object') return false;
+		return (
+			schema.type === 'array' ||
+			(Array.isArray(schema.type) && schema.type.includes('array'))
+		);
 	}
 
 	/**
@@ -127,6 +131,8 @@ export class V3_1 {
 				schema: {
 					type: sameEnum?.name ?? type,
 				},
+				style: schema.style,
+				explode: schema.explode,
 			};
 		}
 
@@ -136,6 +142,8 @@ export class V3_1 {
 			description,
 			deprecated,
 			in: schema.in as ParameterIn,
+			style: schema.style,
+			explode: schema.explode,
 			schema:
 				schema.schema &&
 				this.getSchemaByRef(
@@ -210,10 +218,12 @@ export class V3_1 {
 		}
 
 		if (this.isOpenAPIArraySchema(schema)) {
-			const { type, description, items, required } = schema;
+			const { description, items, required } = schema;
+			const rawType = schema.type as unknown;
 
 			return {
-				type,
+				type: 'array',
+				nullable: Array.isArray(rawType) && rawType.includes('null'),
 				required: !!required,
 				description,
 				items: this.toBaseSchema(items, enums, schemaKey, upLevelSchemaKey),
@@ -229,8 +239,32 @@ export class V3_1 {
 				format,
 				oneOf,
 				properties = {},
+				const: constValue,
+				additionalProperties,
 			} = schema;
-			let { type } = schema;
+			const rawType = schema.type as unknown;
+			const typeArray = Array.isArray(rawType)
+				? (rawType as string[]).filter((t) => t !== 'null')
+				: undefined;
+			let type = Array.isArray(rawType)
+				? (typeArray?.[0] as string | undefined)
+				: (schema.type as string | undefined);
+			const nullableByType = Array.isArray(rawType) && rawType.includes('null');
+
+			if (constValue !== undefined) {
+				return {
+					type:
+						typeof constValue === 'number'
+							? NonArraySchemaType.number
+							: typeof constValue === 'boolean'
+								? NonArraySchemaType.boolean
+								: NonArraySchemaType.string,
+					const: constValue,
+					required,
+					description,
+					deprecated,
+				};
+			}
 
 			if (enum_ && type !== 'boolean') {
 				const name =
@@ -257,6 +291,7 @@ export class V3_1 {
 						: Base.isBooleanEnum(schema as unknown as SchemaObject)
 							? 'boolean'
 							: enumObject.name,
+					nullable: nullableByType,
 					required,
 					description,
 					deprecated,
@@ -269,6 +304,13 @@ export class V3_1 {
 
 			return {
 				type: type as unknown as NonArraySchemaType,
+				types: typeArray,
+				nullable: nullableByType,
+				const: constValue as string | number | boolean | undefined,
+				additionalProperties:
+					additionalProperties && typeof additionalProperties === 'object'
+						? this.toBaseSchema(additionalProperties, enums)
+						: additionalProperties,
 				required,
 				description,
 				deprecated,
@@ -407,26 +449,31 @@ export class V3_1 {
 							},
 						});
 					}
-					const httpCodes = Object.keys(responses);
-					for (const code of httpCodes) {
-						if (code in responses) {
-							const response = responses[code];
-							const responseSchema = this.getResponseByRef(response);
-							methodApis.push({
-								method,
-								operationId,
-								summary: summary_ ?? summary,
-								description: description_ ?? description,
-								deprecated: deprecated,
-								parameters: uniqueParameterName
-									.map((name) => baseParameters.find((p) => p.name === name))
-									.filter((p): p is ParameterObject => p !== undefined),
-								responses: responseSchema,
-								requestBody: baseRequestBody,
-							});
-							break;
-						}
-					}
+					const httpCodes = Object.keys(responses).filter(
+						(code) => code in responses
+					);
+					const responseTypes = Object.fromEntries(
+						httpCodes.map((code) => [
+							code,
+							this.getResponseByRef(responses[code]),
+						])
+					) as Record<string, MediaTypeObject[]>;
+					const successCode =
+						httpCodes.find((code) => /^2\d\d$/.test(code)) ?? httpCodes[0];
+
+					methodApis.push({
+						method,
+						operationId,
+						summary: summary_ ?? summary,
+						description: description_ ?? description,
+						deprecated: deprecated,
+						parameters: uniqueParameterName
+							.map((name) => baseParameters.find((p) => p.name === name))
+							.filter((p): p is ParameterObject => p !== undefined),
+						responses: responseTypes[successCode] ?? [],
+						responseTypes,
+						requestBody: baseRequestBody,
+					});
 				}
 			});
 

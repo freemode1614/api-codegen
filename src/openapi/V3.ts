@@ -123,6 +123,8 @@ export class V3 {
 				schema: {
 					type: sameEnum?.name ?? type,
 				},
+				style: schema.style,
+				explode: schema.explode,
 			};
 		}
 
@@ -132,6 +134,8 @@ export class V3 {
 			description,
 			deprecated,
 			in: schema.in as ParameterIn,
+			style: schema.style,
+			explode: schema.explode,
 			schema:
 				schema.schema &&
 				this.getSchemaByRef(
@@ -214,10 +218,11 @@ export class V3 {
 		}
 
 		if (this.isOpenAPIArraySchema(schema)) {
-			const { type, description, items, required } = schema;
+			const { type, description, items, required, nullable } = schema;
 
 			return {
 				type,
+				nullable,
 				required: !!required,
 				description,
 				items: this.toBaseSchema(items, enums, schemaKey, upLevelSchemaKey),
@@ -261,6 +266,7 @@ export class V3 {
 						: Base.isBooleanEnum(schema as unknown as SchemaObject)
 							? 'boolean'
 							: enumObject.name,
+					nullable: schema.nullable,
 					required,
 					description,
 					deprecated,
@@ -273,6 +279,12 @@ export class V3 {
 
 			return {
 				type: type as unknown as NonArraySchemaType,
+				nullable: schema.nullable,
+				additionalProperties:
+					schema.additionalProperties &&
+					typeof schema.additionalProperties === 'object'
+						? this.toBaseSchema(schema.additionalProperties, enums)
+						: schema.additionalProperties,
 				required,
 				description,
 				deprecated,
@@ -411,26 +423,31 @@ export class V3 {
 							},
 						});
 					}
-					const httpCodes = Object.keys(responses);
-					for (const code of httpCodes) {
-						if (code in responses) {
-							const response = responses[code];
-							const responseSchema = this.getResponseByRef(response);
-							methodApis.push({
-								method,
-								operationId,
-								summary: summary_ ?? summary,
-								description: description_ ?? description,
-								deprecated: deprecated,
-								parameters: uniqueParameterName
-									.map((name) => baseParameters.find((p) => p.name === name))
-									.filter((p): p is ParameterObject => p !== undefined),
-								responses: responseSchema,
-								requestBody: baseRequestBody,
-							});
-							break;
-						}
-					}
+					const httpCodes = Object.keys(responses).filter(
+						(code) => code in responses
+					);
+					const responseTypes = Object.fromEntries(
+						httpCodes.map((code) => [
+							code,
+							this.getResponseByRef(responses[code]),
+						])
+					) as Record<string, MediaTypeObject[]>;
+					const successCode =
+						httpCodes.find((code) => /^2\d\d$/.test(code)) ?? httpCodes[0];
+
+					methodApis.push({
+						method,
+						operationId,
+						summary: summary_ ?? summary,
+						description: description_ ?? description,
+						deprecated: deprecated,
+						parameters: uniqueParameterName
+							.map((name) => baseParameters.find((p) => p.name === name))
+							.filter((p): p is ParameterObject => p !== undefined),
+						responses: responseTypes[successCode] ?? [],
+						responseTypes,
+						requestBody: baseRequestBody,
+					});
 				}
 			});
 

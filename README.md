@@ -34,6 +34,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 | **JSON and YAML Specs** | Local files and remote URLs, with structured parse errors |
 | **TypeScript First** | Generates complete type definitions and type-safe API functions |
 | **Multiple Adaptors** | Built-in `fetch` and `axios` HTTP client support |
+| **Typed Response Maps** | 2xx return type plus an exported map of every declared status code |
 | **CLI Tool** | Simple command-line interface with retro ASCII banner |
 | **Vite Plugin** | Seamless integration into Vite build workflow |
 | **File Upload** | Native support for multipart/form-data file uploads |
@@ -293,7 +294,7 @@ export type Pet = {
 | `path` | ✅ | `/users/{id}` |
 | `query` | ✅ | `?page=1&limit=10` |
 | `header` | ✅ | `X-API-Key: xxx` |
-| `cookie` | ❌ | Not emitted yet; planned for v0.2 |
+| `cookie` | ✅ | Sent as a `Cookie` header |
 | `body` | ✅ | JSON and FormData |
 
 ### Request Body Formats
@@ -312,7 +313,7 @@ export type Pet = {
 |---------|--------|-------|
 | OpenAPI 2.0 (Swagger) | ✅ | |
 | OpenAPI 3.0 | ✅ | |
-| OpenAPI 3.1 | ⚠️ | Core schemas work; `type` arrays, `const`, and webhooks are planned |
+| OpenAPI 3.1 | ⚠️ | `type` arrays, `const`, and `additionalProperties` supported; webhooks are not modelled |
 
 ---
 

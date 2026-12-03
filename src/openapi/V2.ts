@@ -207,6 +207,15 @@ export class V2 {
 		}
 
 		const p = parameter as OpenAPIV2.ParameterObject;
+		const collectionFormat = (p as { collectionFormat?: string })
+			.collectionFormat;
+		const style =
+			collectionFormat === 'ssv'
+				? 'spaceDelimited'
+				: collectionFormat === 'pipes'
+					? 'pipeDelimited'
+					: 'form';
+		const explode = collectionFormat === 'multi';
 		const {
 			name,
 			required,
@@ -242,6 +251,8 @@ export class V2 {
 				required,
 				description,
 				in: p.in as ParameterIn,
+				style,
+				explode,
 				schema: {
 					type: sameEnum?.name ?? type,
 				},
@@ -254,6 +265,8 @@ export class V2 {
 				required,
 				description,
 				in: p.in as ParameterIn,
+				style,
+				explode,
 				schema: {
 					type: type as string,
 					items: items as OpenAPIV2.SchemaObject | undefined,
@@ -267,6 +280,8 @@ export class V2 {
 				required,
 				description,
 				in: p.in as ParameterIn,
+				style,
+				explode,
 				schema: {
 					type: Base.capitalize(Base.ref2name(schema.$ref)),
 				},
@@ -278,6 +293,8 @@ export class V2 {
 			required,
 			description,
 			in: p.in as ParameterIn,
+			style,
+			explode,
 			schema: {
 				type: type as string,
 				properties,
@@ -376,65 +393,69 @@ export class V2 {
 						(p) => p.in !== 'body' && p.in !== 'formData'
 					);
 
-					const httpCodes = Object.keys(responses);
-					for (const code of httpCodes) {
-						if (code in responses) {
-							const response = responses[code]!;
-							const responseSchema = this.getResponseByRef(response);
+					const httpCodes = Object.keys(responses).filter(
+						(code) => code in responses
+					);
+					const responseTypes = Object.fromEntries(
+						httpCodes.map((code) => [
+							code,
+							this.getResponseByRef(responses[code]!),
+						])
+					) as Record<string, MediaTypeObject[]>;
+					const successCode =
+						httpCodes.find((code) => /^2\d\d$/.test(code)) ?? httpCodes[0];
 
-							const inBodyOnlyHasBody =
-								inBody &&
-								inBody.length === 1 &&
-								inBody[0].in === 'body' &&
-								inBody[0].name === 'body';
+					const inBodyOnlyHasBody =
+						inBody &&
+						inBody.length === 1 &&
+						inBody[0].in === 'body' &&
+						inBody[0].name === 'body';
 
-							methodApis.push({
-								method,
-								operationId,
-								summary: summary_,
-								deprecated: deprecated,
-								description: description_,
-								parameters: uniqueParameterName
-									.map((name) => notInBody.find((p) => p.name === name)!)
-									.filter(Boolean),
-								responses: responseSchema,
-								requestBody:
-									inBody.length > 0
-										? inBodyOnlyHasBody
-											? [
-													{
-														type: MediaTypes.JSON,
-														schema: inBody[0].schema,
-													},
-												]
-											: [
-													{
-														type: MediaTypes.JSON,
-														schema: {
-															type: NonArraySchemaType.object,
-															properties: inBody.reduce<
-																Record<string, SchemaObject>
-															>((a, p) => {
-																return {
-																	...a,
-																	[p.name]: {
-																		type: p.schema?.type ?? 'unknown',
-																		required: p.schema?.required,
-																		// @ts-expect-error items can be undefined
-																		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-																		items: p.schema?.items,
-																		description: p.schema?.description,
-																	} as SchemaObject,
-																};
-															}, {}),
-														},
-													},
-												]
-										: undefined,
-							});
-							break;
-						}
-					}
+					methodApis.push({
+						method,
+						operationId,
+						summary: summary_,
+						deprecated: deprecated,
+						description: description_,
+						parameters: uniqueParameterName
+							.map((name) => notInBody.find((p) => p.name === name)!)
+							.filter(Boolean),
+						responses: responseTypes[successCode] ?? [],
+						responseTypes,
+						requestBody:
+							inBody.length > 0
+								? inBodyOnlyHasBody
+									? [
+											{
+												type: MediaTypes.JSON,
+												schema: inBody[0].schema,
+											},
+										]
+									: [
+											{
+												type: MediaTypes.JSON,
+												schema: {
+													type: NonArraySchemaType.object,
+													properties: inBody.reduce<
+														Record<string, SchemaObject>
+													>((a, p) => {
+														return {
+															...a,
+															[p.name]: {
+																type: p.schema?.type ?? 'unknown',
+																required: p.schema?.required,
+																// @ts-expect-error items can be undefined
+																// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+																items: p.schema?.items,
+																description: p.schema?.description,
+															} as SchemaObject,
+														};
+													}, {}),
+												},
+											},
+										]
+								: undefined,
+					});
 				}
 			});
 

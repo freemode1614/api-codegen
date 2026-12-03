@@ -148,6 +148,22 @@ describe('YAML specs', () => {
 		expect(checked).toBeGreaterThan(30);
 	});
 
+	it('generates code from every YAML fixture', async () => {
+		const root = path.join(process.cwd(), 'api-docs/openapi');
+		let checked = 0;
+
+		for (const yamlDir of ['2.0/yaml', '3.0/yaml', '3.1/yaml']) {
+			for (const file of await fs.readdir(path.join(root, yamlDir))) {
+				const yamlPath = path.join(root, yamlDir, file);
+				const result = await codeGen({ docURL: yamlPath, output: '' });
+				expect(result.code.length).toBeGreaterThan(0);
+				checked++;
+			}
+		}
+
+		expect(checked).toBeGreaterThan(30);
+	}, 60_000);
+
 	it('parses YAML fetched over HTTP', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
