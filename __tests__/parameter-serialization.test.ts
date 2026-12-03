@@ -82,8 +82,9 @@ describe('parameter serialization', () => {
 		const code = await generate('fetch');
 
 		expect(code).toContain('encodeURIComponent(String(petId))');
-		// Optional scalar query param is guarded.
-		expect(code).toMatch(/if \(q != null\) \{\s+q\.append\("q"/);
+		// Optional scalar query param is guarded; the internal URLSearchParams
+		// variable is renamed so a parameter named `q` cannot shadow it.
+		expect(code).toMatch(/if \(q != null\) \{\s+q2\.append\("q"/);
 		expect(code).toContain('new URLSearchParams()');
 	});
 

@@ -152,7 +152,8 @@ export class V3 {
 	 * OpenAPI schema to base response
 	 */
 	private getResponseByRef(
-		schema: OpenAPIV3.ResponseObject | OpenAPIV3.ReferenceObject
+		schema: OpenAPIV3.ResponseObject | OpenAPIV3.ReferenceObject,
+		enums: EnumSchemaObject[] = []
 	): MediaTypeObject[] {
 		if (Base.isRef(schema)) {
 			const resolvedSchema =
@@ -167,7 +168,9 @@ export class V3 {
 
 		return Object.keys(content).map((c) => ({
 			type: c as MediaTypes,
-			schema: content[c].schema && this.getSchemaByRef(content[c].schema, true),
+			schema:
+				content[c].schema &&
+				this.getSchemaByRef(content[c].schema, true, enums),
 		}));
 	}
 
@@ -246,7 +249,8 @@ export class V3 {
 			if (enum_ && type !== 'boolean') {
 				const name =
 					Base.upperCamelCase(Base.normalize(upLevelSchemaKey)) +
-					Base.upperCamelCase(Base.normalize(schemaKey));
+						Base.upperCamelCase(Base.normalize(schemaKey)) ||
+					`Enum${Base.upperCamelCase(Base.normalize(enum_.join('_')))}`;
 
 				const enumObject = {
 					name,
@@ -372,7 +376,7 @@ export class V3 {
 
 			return {
 				...acc,
-				[key]: this.getResponseByRef(response),
+				[key]: this.getResponseByRef(response, enums),
 			};
 		}, {});
 
@@ -433,7 +437,7 @@ export class V3 {
 					const responseTypes = Object.fromEntries(
 						httpCodes.map((code) => [
 							code,
-							this.getResponseByRef(responses[code]),
+							this.getResponseByRef(responses[code], enums),
 						])
 					) as Record<string, MediaTypeObject[]>;
 					const successCode =

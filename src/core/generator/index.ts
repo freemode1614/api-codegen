@@ -170,7 +170,7 @@ export class Generator {
 						undefined,
 						[
 							t.createCallExpression(t.createIdentifier('String'), undefined, [
-								t.createIdentifier(match[1]),
+								t.createIdentifier(Base.toIdentifier(match[1])),
 							]),
 						]
 					),
@@ -190,13 +190,25 @@ export class Generator {
 		parameters: ParameterObject[],
 		auth?: AuthArgument
 	): Expression {
+		const taken = new Set(parameters.map((p) => Base.toIdentifier(p.name)));
+		const unique = (base: string) => {
+			let name = base;
+			let suffix = 2;
+			while (taken.has(name)) name = `${base}${suffix++}`;
+			taken.add(name);
+			return name;
+		};
+		const qName = unique('q');
+		const vName = unique('v');
+		const sName = unique('s');
+
 		const statements: Statement[] = [
 			t.createVariableStatement(
 				undefined,
 				t.createVariableDeclarationList(
 					[
 						t.createVariableDeclaration(
-							t.createIdentifier('q'),
+							t.createIdentifier(qName),
 							undefined,
 							undefined,
 							t.createNewExpression(
@@ -215,7 +227,7 @@ export class Generator {
 			t.createExpressionStatement(
 				t.createCallExpression(
 					t.createPropertyAccessExpression(
-						t.createIdentifier('q'),
+						t.createIdentifier(qName),
 						t.createIdentifier('append')
 					),
 					undefined,
@@ -234,9 +246,7 @@ export class Generator {
 			);
 
 		for (const parameter of parameters) {
-			const id = t.createIdentifier(
-				Base.camelCase(Base.normalize(parameter.name))
-			);
+			const id = t.createIdentifier(Base.toIdentifier(parameter.name));
 			const isArray = parameter.schema?.type === ArraySchemaType.array;
 
 			if (isArray) {
@@ -251,7 +261,7 @@ export class Generator {
 							t.createVariableDeclarationList(
 								[
 									t.createVariableDeclaration(
-										t.createIdentifier('v'),
+										t.createIdentifier(vName),
 										undefined,
 										undefined,
 										undefined
@@ -265,7 +275,7 @@ export class Generator {
 								t.createArrayLiteralExpression([])
 							),
 							t.createBlock(
-								[append(parameter.name, stringify(t.createIdentifier('v')))],
+								[append(parameter.name, stringify(t.createIdentifier(vName)))],
 								true
 							)
 						)
@@ -325,12 +335,12 @@ export class Generator {
 				t.createVariableDeclarationList(
 					[
 						t.createVariableDeclaration(
-							t.createIdentifier('s'),
+							t.createIdentifier(sName),
 							undefined,
 							undefined,
 							t.createCallExpression(
 								t.createPropertyAccessExpression(
-									t.createIdentifier('q'),
+									t.createIdentifier(qName),
 									t.createIdentifier('toString')
 								),
 								undefined,
@@ -343,11 +353,11 @@ export class Generator {
 			),
 			t.createReturnStatement(
 				t.createConditionalExpression(
-					t.createIdentifier('s'),
+					t.createIdentifier(sName),
 					t.createToken(SyntaxKind.QuestionToken),
 					t.createTemplateExpression(t.createTemplateHead('?'), [
 						t.createTemplateSpan(
-							t.createIdentifier('s'),
+							t.createIdentifier(sName),
 							t.createTemplateTail('')
 						),
 					]),
@@ -400,7 +410,13 @@ export class Generator {
 		};
 
 		const formattedComments =
-			comments.map(formatComment).join('\n').trim() + '\n';
+			comments
+				.map(formatComment)
+				.join('\n')
+				// `*/` inside a description (e.g. a glob like `release/*/*`)
+				// would close the JSDoc block early.
+				.replaceAll('*/', '*\\/')
+				.trim() + '\n';
 
 		addSyntheticLeadingComment(
 			node,
@@ -460,7 +476,7 @@ export class Generator {
 		const tags: CommentObject[] = [];
 
 		for (const p of parameters) {
-			const paramName = Base.camelCase(Base.normalize(p.name));
+			const paramName = Base.toIdentifier(p.name);
 			let paramType = 'unknown';
 
 			if (p.schema) {
@@ -665,17 +681,27 @@ export class Generator {
 			case NonArraySchemaType.integer:
 			case NonArraySchemaType.number:
 				if (schema.enum) {
-					return t.createUnionTypeNode(
-						schema.enum.map((e) =>
-							t.createLiteralTypeNode(t.createNumericLiteral(e))
-						)
+					const values = schema.enum.filter(
+						(value): value is number => typeof value === 'number'
 					);
+					if (values.length > 0) {
+						return t.createUnionTypeNode(
+							values.map((value) =>
+								t.createLiteralTypeNode(t.createNumericLiteral(value))
+							)
+						);
+					}
 				}
 				return t.createToken(SyntaxKind.NumberKeyword);
 			case NonArraySchemaType.boolean:
 				return t.createToken(SyntaxKind.BooleanKeyword);
 			case NonArraySchemaType.file:
-				return t.createTypeReferenceNode(t.createIdentifier('Blob'));
+				return t.createTypeReferenceNode(
+					t.createQualifiedName(
+						t.createIdentifier('globalThis'),
+						t.createIdentifier('Blob')
+					)
+				);
 			default: {
 				const {
 					format,
@@ -695,16 +721,26 @@ export class Generator {
 						return t.createToken(SyntaxKind.BooleanKeyword);
 					case SchemaFormatType.blob:
 					case SchemaFormatType.binary:
-						return t.createTypeReferenceNode(t.createIdentifier('Blob'));
+						return t.createTypeReferenceNode(
+							t.createQualifiedName(
+								t.createIdentifier('globalThis'),
+								t.createIdentifier('Blob')
+							)
+						);
 					default:
 				}
 
 				if (enum_) {
-					return t.createUnionTypeNode(
-						enum_.map((e) =>
-							t.createLiteralTypeNode(t.createStringLiteral(e as string))
-						)
+					const values = enum_.filter(
+						(value): value is string => typeof value === 'string'
 					);
+					if (values.length > 0) {
+						return t.createUnionTypeNode(
+							values.map((value) =>
+								t.createLiteralTypeNode(t.createStringLiteral(value))
+							)
+						);
+					}
 				}
 
 				if (type === NonArraySchemaType.string) {
@@ -803,7 +839,7 @@ export class Generator {
 					t.createParameterDeclaration(
 						undefined,
 						undefined,
-						t.createIdentifier(Base.camelCase(Base.normalize(refName))),
+						t.createIdentifier(Base.toIdentifier(refName)),
 						undefined,
 						t.createTypeReferenceNode(
 							t.createIdentifier(Base.upperCamelCase(Base.normalize(refName)))
@@ -813,18 +849,20 @@ export class Generator {
 				);
 			} else {
 				const { name, schema, required } = parameter;
+				const key = Base.camelCase(Base.normalize(name));
+				const id = Base.toIdentifier(name);
 				objectElements.push(
 					t.createBindingElement(
 						undefined,
-						undefined,
-						t.createIdentifier(Base.camelCase(Base.normalize(name)))
+						key === id ? undefined : t.createIdentifier(key),
+						t.createIdentifier(id)
 					)
 				);
 
 				typeObjectElements.push(
 					t.createPropertySignature(
 						[],
-						t.createIdentifier(Base.camelCase(Base.normalize(name))),
+						t.createIdentifier(key),
 						required ? undefined : t.createToken(SyntaxKind.QuestionToken),
 						!schema
 							? t.createToken(SyntaxKind.UnknownKeyword)
@@ -873,10 +911,11 @@ export class Generator {
 		statements.push(fdDeclaration);
 
 		parameters.forEach((parameter) => {
+			const id = t.createIdentifier(Base.toIdentifier(parameter.name));
 			statements.push(
 				t.createExpressionStatement(
 					t.createBinaryExpression(
-						t.createIdentifier(parameter.name),
+						id,
 						t.createToken(SyntaxKind.AmpersandAmpersandToken),
 						t.createCallExpression(
 							t.createPropertyAccessExpression(
@@ -884,10 +923,7 @@ export class Generator {
 								t.createIdentifier('append')
 							),
 							undefined,
-							[
-								t.createStringLiteral(parameter.name),
-								t.createIdentifier(parameter.name),
-							]
+							[t.createStringLiteral(parameter.name), id]
 						)
 					)
 				)
@@ -1151,9 +1187,7 @@ export class Generator {
 			) {
 				continue;
 			}
-			const accessor = t.createIdentifier(
-				Base.camelCase(Base.normalize(parameter.name))
-			);
+			const accessor = t.createIdentifier(Base.toIdentifier(parameter.name));
 			statements.push(
 				t.createIfStatement(
 					t.createBinaryExpression(
@@ -1461,19 +1495,33 @@ export class Generator {
 
 		for (const enumObject of enums) {
 			enumNames.push(Base.upperCamelCase(enumObject.name));
+			const usedKeys = new Set<string>();
+			const members = enumObject.enum
+				.filter(
+					(member): member is string | number =>
+						typeof member === 'string' || typeof member === 'number'
+				)
+				.map((member, index) => {
+					let key =
+						typeof member === 'string' &&
+						!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(member)
+							? member
+							: `Value_${String(member).replace(/[^A-Za-z0-9]/g, '_')}`;
+					// `+1` and `-1` both normalize to `Value__1`; keep keys unique.
+					if (usedKeys.has(key)) key = `${key}_${index}`;
+					usedKeys.add(key);
+					return t.createEnumMember(
+						t.createStringLiteral(key),
+						typeof member === 'string'
+							? t.createStringLiteral(member)
+							: t.createNumericLiteral(member)
+					);
+				});
 			statements.push(
 				t.createEnumDeclaration(
 					[t.createToken(SyntaxKind.ExportKeyword)],
 					t.createIdentifier(Base.upperCamelCase(enumObject.name)),
-					enumObject.enum.map((member, index) => {
-						const key = typeof member === 'string' ? member : `Value${member}`;
-						return t.createEnumMember(
-							t.createStringLiteral(key),
-							typeof member === 'string'
-								? t.createStringLiteral(member)
-								: t.createNumericLiteral(member)
-						);
-					})
+					members
 				)
 			);
 		}
@@ -1550,7 +1598,7 @@ export class Generator {
 					}
 
 					const taken = new Set(
-						parameters.map((p) => Base.camelCase(Base.normalize(p.name)))
+						parameters.map((p) => Base.toIdentifier(p.name))
 					);
 					taken.add('req');
 					let name = 'auth';
@@ -1592,9 +1640,7 @@ export class Generator {
 					);
 				}
 
-				const taken = new Set(
-					parameters.map((p) => Base.camelCase(Base.normalize(p.name)))
-				);
+				const taken = new Set(parameters.map((p) => Base.toIdentifier(p.name)));
 				taken.add('req');
 				if (authArgument) taken.add(authArgument.name);
 				let requestControlName = 'options';
