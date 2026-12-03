@@ -338,7 +338,9 @@ export abstract class Base {
 				? { dispatcher: new Agent({ connect: { rejectUnauthorized: false } }) }
 				: {}),
 			...init,
-		});
+			// undici 7.30 types `body` with its own FormData, which is not
+			// structurally identical to the global one from @types/node.
+		} as Parameters<typeof request>[1]);
 
 		if (statusCode >= 400) {
 			throw new Error(
