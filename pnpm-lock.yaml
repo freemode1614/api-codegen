@@ -29,6 +29,9 @@ importers:
       undici:
         specifier: ^7.8.0
         version: 7.8.0
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.0
     devDependencies:
       '@arethetypeswrong/core':
         specifier: ^0.18.2
