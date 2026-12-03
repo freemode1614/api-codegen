@@ -236,6 +236,7 @@ export class V3_1 {
 				anyOf,
 				description,
 				deprecated,
+				discriminator,
 				enum: enum_,
 				format,
 				oneOf,
@@ -315,6 +316,7 @@ export class V3_1 {
 				required,
 				description,
 				deprecated,
+				discriminator,
 				enum: enum_,
 				format: format as unknown as SchemaFormatType,
 				allOf: allOf?.map((s) =>

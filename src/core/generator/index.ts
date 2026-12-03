@@ -35,6 +35,7 @@ import { Base } from '../base/Base.js';
 import { createErrors } from '../errors.js';
 import type {
 	ArrayTypeSchemaObject,
+	DiscriminatorObject,
 	ErrorMode,
 	MediaTypeObject,
 	ParameterObject,
@@ -504,6 +505,37 @@ export class Generator {
 		);
 	}
 
+	/**
+	 * Narrows a `oneOf` member with its discriminator mapping value:
+	 * `Cat & { petType: 'cat' }`.
+	 */
+	private static discriminatedMember(
+		schema: SchemaObject,
+		discriminator: DiscriminatorObject
+	): TypeNode {
+		const node = Generator.toTypeNode(schema);
+		const ref = (schema as SingleTypeSchemaObject).ref;
+		if (!ref) return node;
+
+		const name = Base.ref2name(ref);
+		const value = Object.entries(discriminator.mapping ?? {}).find(
+			([, target]) => Base.ref2name(target) === name
+		)?.[0];
+		if (value === undefined) return node;
+
+		return t.createIntersectionTypeNode([
+			node,
+			t.createTypeLiteralNode([
+				t.createPropertySignature(
+					undefined,
+					t.createStringLiteral(discriminator.propertyName),
+					undefined,
+					t.createLiteralTypeNode(t.createStringLiteral(value))
+				),
+			]),
+		]);
+	}
+
 	static toTypeNode(schema: SchemaObject): TypeNode {
 		if ('const' in schema && schema.const !== undefined) {
 			return Generator.toLiteralTypeNode(schema.const);
@@ -675,6 +707,17 @@ export class Generator {
 				}
 
 				if (oneOf) {
+					const discriminator = (schema as SingleTypeSchemaObject)
+						.discriminator;
+					if (discriminator?.mapping) {
+						return t.createUnionTypeNode(
+							Generator.deduplicateTypes(
+								oneOf.map((member) =>
+									Generator.discriminatedMember(member, discriminator)
+								)
+							)
+						);
+					}
 					const uniqueTypes = Generator.deduplicateTypes(
 						oneOf.map((s) => Generator.toTypeNode(s))
 					);

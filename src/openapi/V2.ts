@@ -99,6 +99,7 @@ export class V2 {
 				allOf,
 				anyOf,
 				description,
+				discriminator,
 				enum: enum_,
 				format,
 				oneOf,
@@ -144,6 +145,9 @@ export class V2 {
 				type: type as unknown as NonArraySchemaType,
 				required,
 				description,
+				discriminator: discriminator
+					? { propertyName: discriminator }
+					: undefined,
 				enum: enum_,
 				format: format as unknown as SchemaFormatType,
 				allOf: allOf?.map((s) =>
