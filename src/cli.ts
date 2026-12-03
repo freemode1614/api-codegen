@@ -16,6 +16,7 @@ interface CLIOptions {
 	spec?: string;
 	output?: string;
 	adaptor?: 'fetch' | 'axios';
+	errorMode?: 'throw' | 'result';
 	baseURL?: string;
 	importClientSource?: string;
 	watch?: boolean;
@@ -110,6 +111,10 @@ cli
 		'HTTP client adaptor (fetch|axios, default: fetch)'
 	)
 	.option('-b, --baseURL <url>', 'Base URL for API endpoints')
+	.option(
+		'--error-mode <mode>',
+		'Non-2xx handling in generated clients (throw|result, default: as-is)'
+	)
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
 	.option('-v, --verbose', 'Enable verbose logging')
@@ -127,6 +132,7 @@ cli
 		if (options.spec) cliOptions.spec = options.spec;
 		if (options.output) cliOptions.output = options.output;
 		if (options.adaptor) cliOptions.adaptor = options.adaptor;
+		if (options.errorMode) cliOptions.errorMode = options.errorMode;
 		if (options.baseURL) cliOptions.baseURL = options.baseURL;
 		if (options.verbose) cliOptions.verbose = options.verbose;
 		if (options.watch) cliOptions.watch = options.watch;

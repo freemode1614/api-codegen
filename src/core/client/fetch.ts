@@ -1,6 +1,6 @@
 /* eslint-disable unicorn/prefer-spread */
 
-import type { PropertyAssignment, Statement } from 'typescript';
+import type { Expression, PropertyAssignment, Statement } from 'typescript';
 import { SyntaxKind, factory as t } from 'typescript';
 import {
 	Adapter,
@@ -9,7 +9,11 @@ import {
 } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { Generator } from '../generator/index.js';
-import type { MediaTypeObject, ParameterObject } from '../interface.js';
+import type {
+	ErrorMode,
+	MediaTypeObject,
+	ParameterObject,
+} from '../interface.js';
 
 /**
  * FetchAdapter is an adapter class that generates client-side fetch requests.
@@ -44,7 +48,8 @@ export class FetchAdapter extends Adapter {
 		adapter: Adapter,
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
-		shouldUseJSONResponse: boolean
+		shouldUseJSONResponse: boolean,
+		errorMode?: ErrorMode
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -159,80 +164,181 @@ export class FetchAdapter extends Adapter {
 		};
 
 		// Construct the fetch call and return statement
+		const fetchCall = t.createCallExpression(
+			t.createIdentifier(adapter.name),
+			undefined,
+			[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
+		);
+		const responseProp = (name: string): Expression =>
+			t.createPropertyAccessExpression(
+				t.createIdentifier('response'),
+				t.createIdentifier(name)
+			);
+		const jsonExpression = t.createAsExpression(
+			t.createParenthesizedExpression(
+				t.createAwaitExpression(
+					t.createCallExpression(responseProp('json'), undefined, [])
+				)
+			),
+			response?.schema
+				? Generator.toTypeNode(response.schema)
+				: t.createToken(SyntaxKind.UnknownKeyword)
+		);
+		const successExpression = shouldUseJSONResponse
+			? jsonExpression
+			: t.createIdentifier('response');
+
+		// Default behaviour: return the fetch response as-is.
+		if (!errorMode) {
+			statements.push(
+				t.createReturnStatement(
+					shouldUseJSONResponse
+						? t.createCallExpression(
+								t.createPropertyAccessExpression(
+									fetchCall,
+									t.createIdentifier('then')
+								),
+								undefined,
+								[
+									t.createArrowFunction(
+										[t.createModifier(SyntaxKind.AsyncKeyword)],
+										[],
+										[
+											t.createParameterDeclaration(
+												undefined,
+												undefined,
+												t.createIdentifier('response')
+											),
+										],
+										undefined,
+										t.createToken(SyntaxKind.EqualsGreaterThanToken),
+										jsonExpression
+									),
+								]
+							)
+						: fetchCall
+				)
+			);
+			return statements;
+		}
+
+		const notOk = t.createPrefixUnaryExpression(
+			SyntaxKind.ExclamationToken,
+			responseProp('ok')
+		);
+		const responseText = t.createAwaitExpression(
+			t.createCallExpression(responseProp('text'), undefined, [])
+		);
+		const thenStatements: Statement[] = [];
+
+		if (errorMode === 'throw') {
+			thenStatements.push(
+				t.createIfStatement(
+					notOk,
+					t.createBlock(
+						[
+							t.createThrowStatement(
+								t.createCallExpression(
+									t.createPropertyAccessExpression(
+										t.createIdentifier('Object'),
+										t.createIdentifier('assign')
+									),
+									undefined,
+									[
+										t.createNewExpression(
+											t.createIdentifier('Error'),
+											undefined,
+											[
+												t.createTemplateExpression(
+													t.createTemplateHead('HTTP '),
+													[
+														t.createTemplateSpan(
+															responseProp('status'),
+															t.createTemplateTail('')
+														),
+													]
+												),
+											]
+										),
+										t.createObjectLiteralExpression(
+											[
+												t.createPropertyAssignment(
+													t.createIdentifier('status'),
+													responseProp('status')
+												),
+												t.createPropertyAssignment(
+													t.createIdentifier('body'),
+													responseText
+												),
+											],
+											true
+										),
+									]
+								)
+							),
+						],
+						true
+					)
+				),
+				t.createReturnStatement(successExpression)
+			);
+		} else {
+			const result = (ok: boolean, key: string, value: Expression) =>
+				t.createObjectLiteralExpression(
+					[
+						t.createPropertyAssignment(
+							t.createIdentifier('ok'),
+							t.createAsExpression(
+								ok ? t.createTrue() : t.createFalse(),
+								t.createTypeReferenceNode(t.createIdentifier('const'))
+							)
+						),
+						t.createPropertyAssignment(
+							t.createIdentifier('status'),
+							responseProp('status')
+						),
+						t.createPropertyAssignment(t.createIdentifier(key), value),
+					],
+					true
+				);
+
+			thenStatements.push(
+				t.createIfStatement(
+					notOk,
+					t.createBlock(
+						[t.createReturnStatement(result(false, 'error', responseText))],
+						true
+					)
+				),
+				t.createReturnStatement(result(true, 'data', successExpression))
+			);
+		}
+
 		statements.push(
 			t.createReturnStatement(
-				shouldUseJSONResponse
-					? // Handle JSON response with proper type checking
-						t.createCallExpression(
-							t.createPropertyAccessExpression(
-								t.createCallExpression(
-									t.createIdentifier(adapter.name),
-									undefined,
-									[
-										Generator.toUrlTemplate(uri, parameters),
-										toLiterlExpression(),
-									]
-								),
-								t.createIdentifier('then')
-							),
-							undefined,
+				t.createCallExpression(
+					t.createPropertyAccessExpression(
+						fetchCall,
+						t.createIdentifier('then')
+					),
+					undefined,
+					[
+						t.createArrowFunction(
+							[t.createModifier(SyntaxKind.AsyncKeyword)],
+							[],
 							[
-								t.createArrowFunction(
-									[t.createModifier(SyntaxKind.AsyncKeyword)],
-									[],
-									[
-										t.createParameterDeclaration(
-											undefined,
-											undefined,
-											t.createIdentifier('response')
-										),
-									],
+								t.createParameterDeclaration(
 									undefined,
-									t.createToken(SyntaxKind.EqualsGreaterThanToken),
-									response?.schema
-										? t.createAsExpression(
-												t.createParenthesizedExpression(
-													t.createAwaitExpression(
-														t.createCallExpression(
-															t.createPropertyAccessExpression(
-																t.createIdentifier('response'),
-																t.createIdentifier('json')
-															),
-															undefined,
-															[]
-														)
-													)
-												),
-												Generator.toTypeNode(response.schema)
-											)
-										: // No declared response schema — cast to `unknown`
-											// so callers still get a typed value (avoids
-											// implicit any on `response.json()`) and the
-											// function's return type stays explicit.
-											t.createAsExpression(
-												t.createParenthesizedExpression(
-													t.createAwaitExpression(
-														t.createCallExpression(
-															t.createPropertyAccessExpression(
-																t.createIdentifier('response'),
-																t.createIdentifier('json')
-															),
-															undefined,
-															[]
-														)
-													)
-												),
-												t.createToken(SyntaxKind.UnknownKeyword)
-											)
+									undefined,
+									t.createIdentifier('response')
 								),
-							]
-						)
-					: // Simple fetch call without JSON parsing
-						t.createCallExpression(
-							t.createIdentifier(adapter.name),
+							],
 							undefined,
-							[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
-						)
+							t.createToken(SyntaxKind.EqualsGreaterThanToken),
+							t.createBlock(thenStatements, true)
+						),
+					]
+				)
 			)
 		);
 

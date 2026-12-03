@@ -153,6 +153,7 @@ describe('config', () => {
 			process.env.APICODEGEN_BASE_URL = 'https://env.example.com';
 			process.env.APICODEGEN_VERBOSE = 'true';
 			process.env.APICODEGEN_ADAPTOR = 'axios';
+			process.env.APICODEGEN_ERROR_MODE = 'result';
 
 			const result = await loadConfig({
 				cwd: TEST_DIR,
@@ -163,6 +164,18 @@ describe('config', () => {
 			expect(result.baseURL).toBe('https://env.example.com');
 			expect(result.verbose).toBe(true);
 			expect(result.adaptor).toBe('axios');
+			expect(result.errorMode).toBe('result');
+		});
+
+		it('ignores invalid error modes from the environment', async () => {
+			process.env.APICODEGEN_SPEC = './env-spec.json';
+			process.env.APICODEGEN_ERROR_MODE = 'explode';
+
+			const result = await loadConfig({
+				cwd: TEST_DIR,
+			});
+
+			expect(result.errorMode).toBeUndefined();
 		});
 
 		it('should prioritize CLI options over env vars and file', async () => {
@@ -312,6 +325,7 @@ describe('config', () => {
 				verbose: true,
 				importClientSource: 'import { custom } from "./client"',
 				requestOptions: { method: 'GET' },
+				errorMode: 'throw',
 			};
 
 			const result = toProviderOptions(config);
@@ -324,6 +338,7 @@ describe('config', () => {
 				verbose: true,
 				importClientSource: 'import { custom } from "./client"',
 				requestOptions: { method: 'GET' },
+				errorMode: 'throw',
 			});
 		});
 
@@ -377,11 +392,12 @@ describe('config', () => {
 			expect(result).toEqual({});
 		});
 
-		it('forwards spec, output, adaptor, baseURL, verbose', () => {
+		it('forwards spec, output, adaptor, errorMode, baseURL, verbose', () => {
 			const result = configToCLIOptions({
 				spec: './spec.json',
 				output: './out.ts',
 				adaptor: 'fetch',
+				errorMode: 'result',
 				baseURL: 'https://api.example.com',
 				verbose: true,
 			} as ApicodegenConfig);
@@ -389,6 +405,7 @@ describe('config', () => {
 				spec: './spec.json',
 				output: './out.ts',
 				adaptor: 'fetch',
+				errorMode: 'result',
 				baseURL: 'https://api.example.com',
 				verbose: true,
 			});
@@ -429,9 +446,9 @@ describe('config', () => {
 				path.join(TEST_DIR, 'apicodegen.config.json'),
 				'{ this is not valid JSON'
 			);
-			await expect(
-				loadConfig({ name: 'bad', cwd: TEST_DIR })
-			).rejects.toThrow(/Failed to load config/);
+			await expect(loadConfig({ name: 'bad', cwd: TEST_DIR })).rejects.toThrow(
+				/Failed to load config/
+			);
 		});
 
 		it('ignores package.json apicodegen when it is an object (handled by inline-config path, not findConfigFile)', async () => {

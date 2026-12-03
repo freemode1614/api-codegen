@@ -24,6 +24,8 @@ export type ApiCodeGenPluginOptions = {
 	output?: string;
 	/** HTTP client adaptor */
 	adaptor?: 'fetch' | 'axios';
+	/** Non-2xx handling in generated clients (throw|result; default: as-is) */
+	errorMode?: 'throw' | 'result';
 	/** Base URL for API endpoints */
 	baseURL?: string;
 	/** Custom client import source path */
@@ -143,6 +145,7 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 			spec: docURL,
 			output: config.output,
 			adaptor: config.adaptor,
+			errorMode: config.errorMode,
 			baseURL: config.baseURL,
 			importClientSource: config.importClientSource,
 		});
