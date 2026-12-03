@@ -326,7 +326,7 @@ export type Pet = {
 | `enum` | ✅ | Auto-generated TypeScript enums |
 | `oneOf` / `anyOf` | ✅ | Union types with deduplication |
 | `allOf` | ✅ | Intersection types |
-| `$ref` | ✅ | Circular reference handling |
+| `$ref` | ✅ | Local, cross-file and remote URL references; circular refs supported |
 | `binary` / `blob` / `file` | ✅ | File upload types |
 
 ### Parameter Locations
