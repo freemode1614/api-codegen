@@ -102,6 +102,10 @@ export type ParameterObject = {
 	required?: boolean;
 	description?: string;
 	deprecated?: boolean;
+	/** OpenAPI serialization style (e.g. `form`, `spaceDelimited`, `pipeDelimited`). */
+	style?: string;
+	/** Whether array/object values use repeated keys instead of one joined value. */
+	explode?: boolean;
 	ref?: string;
 };
 
@@ -146,7 +150,10 @@ export type OperationObject = {
 	externalDocs?: { url: string; description?: string }[];
 	parameters?: ParameterObject[];
 	requestBody?: MediaTypeObject[];
+	/** Media type chosen for the function return value (first 2xx). */
 	responses: MediaTypeObject[];
+	/** Every declared status code, including error responses. */
+	responseTypes?: ResponsesObject;
 	deprecated?: boolean;
 };
 

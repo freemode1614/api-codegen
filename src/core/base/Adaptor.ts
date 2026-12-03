@@ -4,8 +4,68 @@
  * @description Base adapter implementation for various code generation tools
  */
 
-import type { Statement } from 'typescript';
+import type { Expression, Statement } from 'typescript';
+import { SyntaxKind, factory as t } from 'typescript';
 import type { MediaTypeObject, ParameterObject } from '../interface.js';
+import { Base } from './Base.js';
+
+/**
+ * Builds a `Cookie` header value from OpenAPI cookie parameters.
+ * Undefined/null values are filtered out at runtime.
+ */
+export function cookieHeaderExpression(
+	parameters: ParameterObject[]
+): Expression {
+	const entries = parameters
+		.filter((p) => p.in === 'cookie')
+		.map((parameter) => {
+			const id = t.createIdentifier(
+				Base.camelCase(Base.normalize(parameter.name))
+			);
+			return t.createConditionalExpression(
+				t.createBinaryExpression(
+					id,
+					t.createToken(SyntaxKind.ExclamationEqualsToken),
+					t.createToken(SyntaxKind.NullKeyword)
+				),
+				t.createToken(SyntaxKind.QuestionToken),
+				t.createTemplateExpression(t.createTemplateHead(`${parameter.name}=`), [
+					t.createTemplateSpan(
+						t.createCallExpression(
+							t.createIdentifier('encodeURIComponent'),
+							undefined,
+							[
+								t.createCallExpression(
+									t.createIdentifier('String'),
+									undefined,
+									[id]
+								),
+							]
+						),
+						t.createTemplateTail('')
+					),
+				]),
+				t.createToken(SyntaxKind.ColonToken),
+				t.createStringLiteral('')
+			);
+		});
+
+	return t.createCallExpression(
+		t.createPropertyAccessExpression(
+			t.createCallExpression(
+				t.createPropertyAccessExpression(
+					t.createArrayLiteralExpression(entries, true),
+					t.createIdentifier('filter')
+				),
+				undefined,
+				[t.createIdentifier('Boolean')]
+			),
+			t.createIdentifier('join')
+		),
+		undefined,
+		[t.createStringLiteral('; ')]
+	);
+}
 
 /**
  * Body shape used to encode the request payload.

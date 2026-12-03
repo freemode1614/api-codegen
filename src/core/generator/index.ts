@@ -7,6 +7,7 @@ import { format } from 'prettier';
 import type {
 	BindingElement,
 	Block,
+	Expression,
 	Node,
 	ParameterDeclaration,
 	PropertySignature,
@@ -31,6 +32,7 @@ import type {
 	ParameterObject,
 	ProviderInitOptions,
 	ProviderInitResult,
+	ResponsesObject,
 	SchemaObject,
 	SingleTypeSchemaObject,
 } from '../interface.js';
@@ -105,26 +107,29 @@ export class Generator {
 		path: string,
 		parameters: ParameterObject[],
 		basePath = ''
-	) {
-		// Extract query parameters
+	): Expression {
+		const pathExpression = Generator.toPathTemplate(path, basePath);
 		const queryParameters = parameters.filter(
 			(p) => p.in === ParameterIn.query
 		);
 
-		if (queryParameters.length > 0) {
-			const queryString = queryParameters
-				.map(
-					(qp, index) =>
-						`${index === 0 ? '?' : '&'}${encodeURIComponent(qp.name)}={${Base.camelCase(Base.normalize(qp.name))}}`
-				)
-				.join('');
-			path += queryString;
+		if (queryParameters.length === 0) {
+			return pathExpression;
 		}
 
-		// Split the path into segments
+		return t.createBinaryExpression(
+			pathExpression,
+			t.createToken(SyntaxKind.PlusToken),
+			Generator.toQueryStringExpression(queryParameters)
+		);
+	}
+
+	/**
+	 * Builds the path part of a URL, encoding every `{param}` interpolation.
+	 */
+	private static toPathTemplate(path: string, basePath: string): Expression {
 		const pathSegments = path.replaceAll('{', '${').split('$').filter(Boolean);
 
-		// If path segments only got one item, it means there are no parameters in path. So just return the path literal.
 		if (pathSegments.length === 1) {
 			return t.createNoSubstitutionTemplateLiteral(basePath + path);
 		}
@@ -140,12 +145,192 @@ export class Generator {
 				}
 
 				return t.createTemplateSpan(
-					t.createIdentifier(match[1]),
+					t.createCallExpression(
+						t.createIdentifier('encodeURIComponent'),
+						undefined,
+						[
+							t.createCallExpression(t.createIdentifier('String'), undefined, [
+								t.createIdentifier(match[1]),
+							]),
+						]
+					),
 					!isLastSegment
 						? t.createTemplateMiddle(match[2])
 						: t.createTemplateTail(match[2] || '')
 				);
 			})
+		);
+	}
+
+	/**
+	 * Emits an IIFE that builds a query string, omitting undefined/null
+	 * values and honouring array `explode` / delimiter styles.
+	 */
+	private static toQueryStringExpression(
+		parameters: ParameterObject[]
+	): Expression {
+		const statements: Statement[] = [
+			t.createVariableStatement(
+				undefined,
+				t.createVariableDeclarationList(
+					[
+						t.createVariableDeclaration(
+							t.createIdentifier('q'),
+							undefined,
+							undefined,
+							t.createNewExpression(
+								t.createIdentifier('URLSearchParams'),
+								undefined,
+								[]
+							)
+						),
+					],
+					NodeFlags.Const
+				)
+			),
+		];
+
+		const append = (name: string, value: Expression): Statement =>
+			t.createExpressionStatement(
+				t.createCallExpression(
+					t.createPropertyAccessExpression(
+						t.createIdentifier('q'),
+						t.createIdentifier('append')
+					),
+					undefined,
+					[t.createStringLiteral(name), value]
+				)
+			);
+
+		const stringify = (value: Expression): Expression =>
+			t.createCallExpression(t.createIdentifier('String'), undefined, [value]);
+
+		const isNotNull = (value: Expression): Expression =>
+			t.createBinaryExpression(
+				value,
+				t.createToken(SyntaxKind.ExclamationEqualsToken),
+				t.createToken(SyntaxKind.NullKeyword)
+			);
+
+		for (const parameter of parameters) {
+			const id = t.createIdentifier(
+				Base.camelCase(Base.normalize(parameter.name))
+			);
+			const isArray = parameter.schema?.type === ArraySchemaType.array;
+
+			if (isArray) {
+				const explode =
+					parameter.explode ??
+					(parameter.style === undefined || parameter.style === 'form');
+
+				if (explode) {
+					statements.push(
+						t.createForOfStatement(
+							undefined,
+							t.createVariableDeclarationList(
+								[
+									t.createVariableDeclaration(
+										t.createIdentifier('v'),
+										undefined,
+										undefined,
+										undefined
+									),
+								],
+								NodeFlags.Const
+							),
+							t.createBinaryExpression(
+								id,
+								t.createToken(SyntaxKind.QuestionQuestionToken),
+								t.createArrayLiteralExpression([])
+							),
+							t.createBlock(
+								[append(parameter.name, stringify(t.createIdentifier('v')))],
+								true
+							)
+						)
+					);
+					continue;
+				}
+
+				const separator =
+					parameter.style === 'spaceDelimited'
+						? ' '
+						: parameter.style === 'pipeDelimited'
+							? '|'
+							: ',';
+				const join = t.createCallExpression(
+					t.createPropertyAccessExpression(id, t.createIdentifier('join')),
+					undefined,
+					[t.createStringLiteral(separator)]
+				);
+				statements.push(
+					t.createIfStatement(
+						isNotNull(id),
+						t.createBlock([append(parameter.name, join)], true)
+					)
+				);
+				continue;
+			}
+
+			const statement = append(parameter.name, stringify(id));
+			statements.push(
+				parameter.required
+					? statement
+					: t.createIfStatement(isNotNull(id), t.createBlock([statement], true))
+			);
+		}
+
+		statements.push(
+			t.createVariableStatement(
+				undefined,
+				t.createVariableDeclarationList(
+					[
+						t.createVariableDeclaration(
+							t.createIdentifier('s'),
+							undefined,
+							undefined,
+							t.createCallExpression(
+								t.createPropertyAccessExpression(
+									t.createIdentifier('q'),
+									t.createIdentifier('toString')
+								),
+								undefined,
+								[]
+							)
+						),
+					],
+					NodeFlags.Const
+				)
+			),
+			t.createReturnStatement(
+				t.createConditionalExpression(
+					t.createIdentifier('s'),
+					t.createToken(SyntaxKind.QuestionToken),
+					t.createTemplateExpression(t.createTemplateHead('?'), [
+						t.createTemplateSpan(
+							t.createIdentifier('s'),
+							t.createTemplateTail('')
+						),
+					]),
+					t.createToken(SyntaxKind.ColonToken),
+					t.createStringLiteral('')
+				)
+			)
+		);
+
+		return t.createCallExpression(
+			t.createParenthesizedExpression(
+				t.createArrowFunction(
+					undefined,
+					undefined,
+					[],
+					undefined,
+					t.createToken(SyntaxKind.EqualsGreaterThanToken),
+					t.createBlock(statements, true)
+				)
+			),
+			undefined,
+			[]
 		);
 	}
 
@@ -487,6 +672,22 @@ export class Generator {
 		}
 
 		return t.createToken(SyntaxKind.UnknownKeyword);
+	}
+
+	static toResponsesTypeNode(responses: ResponsesObject): TypeNode {
+		return t.createTypeLiteralNode(
+			Object.entries(responses).map(([code, mediaTypes]) => {
+				const schema = mediaTypes[0]?.schema;
+				return t.createPropertySignature(
+					undefined,
+					t.createStringLiteral(code),
+					undefined,
+					schema
+						? Generator.toTypeNode(schema)
+						: t.createToken(SyntaxKind.UnknownKeyword)
+				);
+			})
+		);
 	}
 
 	static deduplicateTypes(types: TypeNode[]): TypeNode[] {
@@ -1105,13 +1306,30 @@ export class Generator {
 					description,
 				} = operation;
 
-				let { parameters = [] } = operation;
-
-				parameters = parameters.filter((p) => p.in !== 'cookie');
+				const { parameters = [] } = operation;
 
 				// Add a default request, with no schema.
 				if (requestBody.length === 0) {
 					requestBody.push({ type: MediaTypes.JSON });
+				}
+
+				const { responseTypes } = operation;
+				const responseCodes = Object.keys(responseTypes ?? {});
+				if (
+					responseTypes &&
+					(responseCodes.length > 1 || !/^2\d\d$/.test(responseCodes[0] ?? ''))
+				) {
+					const responsesName = reserveUnique(
+						`${Base.pathToFnName(uri, method, operationId)}Responses`
+					);
+					statements.push(
+						t.createTypeAliasDeclaration(
+							[t.createModifier(SyntaxKind.ExportKeyword)],
+							t.createIdentifier(responsesName),
+							undefined,
+							Generator.toResponsesTypeNode(responseTypes)
+						)
+					);
 				}
 
 				const shouldAddExtraMethodNameSuffix = requestBody.length > 1;

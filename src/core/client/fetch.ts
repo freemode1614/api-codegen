@@ -2,7 +2,11 @@
 
 import type { PropertyAssignment, Statement } from 'typescript';
 import { SyntaxKind, factory as t } from 'typescript';
-import { Adapter, type BodyKind } from '../base/Adaptor.js';
+import {
+	Adapter,
+	type BodyKind,
+	cookieHeaderExpression,
+} from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { Generator } from '../generator/index.js';
 import type { MediaTypeObject, ParameterObject } from '../interface.js';
@@ -78,6 +82,14 @@ export class FetchAdapter extends Adapter {
 					t.createPropertyAssignment(
 						t.createStringLiteral('Content-Type'),
 						t.createStringLiteral(bodyContentType)
+					)
+				);
+			}
+			if (parameters.some((p) => p.in === 'cookie')) {
+				headerEntries.push(
+					t.createPropertyAssignment(
+						t.createStringLiteral('Cookie'),
+						cookieHeaderExpression(parameters)
 					)
 				);
 			}
