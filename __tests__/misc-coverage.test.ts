@@ -114,25 +114,22 @@ describe('Base.fetchDoc', () => {
 		).rejects.toThrow(/HTTP 404/);
 	});
 
-	it('throws a descriptive error when response body is not valid JSON', async () => {
-		// body.json() throws synchronously to hit the catch branch on L181
+	it('throws a descriptive error when response body is not valid JSON or YAML', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
 			body: {
-				json: vi.fn(() => {
-					throw new Error('bad json');
-				}),
+				text: vi.fn().mockResolvedValue('{ not: valid: yaml'),
 			},
 		} as never);
 		await expect(
 			Base.fetchDoc('https://example.com/spec.json')
-		).rejects.toThrow(/Failed to parse JSON response/);
+		).rejects.toThrow(/Failed to parse OpenAPI spec/);
 	});
 
 	it('returns parsed JSON on success', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify({ ok: true })) },
 		} as never);
 		const result = await Base.fetchDoc<{ ok: boolean }>(
 			'https://example.com/spec.json'
@@ -143,7 +140,7 @@ describe('Base.fetchDoc', () => {
 	it('verifies TLS by default (no custom dispatcher)', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify({ ok: true })) },
 		} as never);
 
 		await Base.fetchDoc('https://example.com/spec.json');
@@ -156,7 +153,7 @@ describe('Base.fetchDoc', () => {
 	it('uses an insecure dispatcher only when requestOptions.insecure is true', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify({ ok: true })) },
 		} as never);
 
 		await Base.fetchDoc('https://example.com/spec.json', { insecure: true });
@@ -237,7 +234,7 @@ describe('Base.fetchDoc local file transport', () => {
 	it('still falls back to undici for http(s) URLs', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify({ ok: true })) },
 		} as never);
 
 		const result = await Base.fetchDoc<{ ok: boolean }>(
@@ -256,7 +253,7 @@ describe('Base.fetchDoc local file transport', () => {
 		// cwd before passing them in.
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify({ ok: true })) },
 		} as never);
 
 		await Base.fetchDoc('openapi.json');

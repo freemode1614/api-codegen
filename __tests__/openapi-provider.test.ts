@@ -110,7 +110,7 @@ describe('getAdaptor (indirect via codeGen with adaptor=axios)', () => {
 
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue(specWithPath) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify(specWithPath)) },
 		} as never);
 
 		const result = await codeGen({
@@ -126,7 +126,7 @@ describe('getAdaptor (indirect via codeGen with adaptor=axios)', () => {
 	it('uses FetchAdapter by default and switches logger to debug when verbose', async () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn().mockResolvedValue(makeV3Doc()) },
+			body: { text: vi.fn().mockResolvedValue(JSON.stringify(makeV3Doc())) },
 		} as never);
 
 		const result = await codeGen({

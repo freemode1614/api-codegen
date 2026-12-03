@@ -6,6 +6,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { Agent, request } from 'undici';
+import { parse as parseYaml } from 'yaml';
 import { typescriptKeywords } from '../constants/keywords.js';
 import { createErrors } from '../errors.js';
 import type {
@@ -260,24 +261,55 @@ export abstract class Base {
 			);
 		}
 
+		return Base.parseDoc<T>(raw, filePath);
+	}
+
+	/**
+	 * Parses an OpenAPI document from JSON or YAML text.
+	 *
+	 * JSON is attempted first for a clearer syntax error on JSON files; YAML
+	 * then handles `.yaml` / `.yml` specs. Any failure is reported as
+	 * `E_SPEC_PARSE_FAILED` with the source path attached.
+	 *
+	 * @param raw - Raw spec content.
+	 * @param source - Path or URL used in error messages.
+	 * @returns - The parsed document.
+	 */
+	static parseDoc<T = unknown>(raw: string, source: string): T {
+		let parsed: unknown;
 		try {
-			return JSON.parse(raw) as T;
-		} catch (error) {
+			parsed = JSON.parse(raw);
+		} catch {
+			try {
+				parsed = parseYaml(raw);
+			} catch (error) {
+				throw createErrors.specParseFailed(
+					source,
+					undefined,
+					undefined,
+					error as Error
+				);
+			}
+		}
+
+		if (parsed === null || typeof parsed !== 'object') {
 			throw createErrors.specParseFailed(
-				filePath,
+				source,
 				undefined,
 				undefined,
-				error as Error
+				new Error('Spec must be a JSON or YAML object')
 			);
 		}
+
+		return parsed as T;
 	}
 
 	/**
 	 * Fetches documentation from a given URL.
 	 *
 	 * Supports three transport modes:
-	 * - `file://...` URLs  → read from filesystem (parsed as JSON)
-	 * - absolute filesystem paths → read from filesystem (parsed as JSON)
+	 * - `file://...` URLs  → read from filesystem (JSON or YAML)
+	 * - absolute filesystem paths → read from filesystem (JSON or YAML)
 	 * - `http(s)://...` URLs (and unrecognised inputs like relative paths)
 	 *   → fetched via undici (existing behavior)
 	 *
@@ -314,13 +346,7 @@ export abstract class Base {
 			);
 		}
 
-		try {
-			return body.json() as T;
-		} catch (error) {
-			throw new Error(
-				`Failed to parse JSON response from ${source}: ${error instanceof Error ? error.message : String(error)}`
-			);
-		}
+		return Base.parseDoc<T>(await body.text(), source);
 	}
 
 	/**

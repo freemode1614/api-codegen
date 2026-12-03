@@ -36,7 +36,7 @@ const generate = async (
 	mockedRequest.mockReset();
 	mockedRequest.mockResolvedValue({
 		statusCode: 200,
-		body: { json: vi.fn().mockResolvedValue(spec) },
+		body: { text: vi.fn().mockResolvedValue(JSON.stringify(spec)) },
 	} as never);
 
 	const result = await codeGen({

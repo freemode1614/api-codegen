@@ -148,11 +148,13 @@ describe('end-to-end local-file generation', () => {
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
 			body: {
-				json: vi.fn().mockResolvedValue({
-					openapi: '3.0.0',
-					info: { title: 'Remote', version: '1' },
-					paths: {},
-				}),
+				text: vi.fn().mockResolvedValue(
+					JSON.stringify({
+						openapi: '3.0.0',
+						info: { title: 'Remote', version: '1' },
+						paths: {},
+					})
+				),
 			},
 		} as never);
 

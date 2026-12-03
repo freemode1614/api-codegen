@@ -120,16 +120,7 @@ export async function codeGen(
 							}`
 						);
 					}
-					try {
-						return JSON.parse(raw) as unknown;
-					} catch (error) {
-						throw createErrors.specParseFailed(
-							source,
-							undefined,
-							undefined,
-							error as Error
-						);
-					}
+					return Base.parseDoc(raw, source) as unknown;
 				})()
 			: await Base.fetchDoc(source, initOptions.requestOptions);
 

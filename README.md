@@ -31,6 +31,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 | Feature | Description |
 |---------|-------------|
 | **Multi-version Support** | Core support for OpenAPI 2.0, 3.0, and 3.1 (see [Roadmap](ROADMAP.md) for gaps) |
+| **JSON and YAML Specs** | Local files and remote URLs, with structured parse errors |
 | **TypeScript First** | Generates complete type definitions and type-safe API functions |
 | **Multiple Adaptors** | Built-in `fetch` and `axios` HTTP client support |
 | **CLI Tool** | Simple command-line interface with retro ASCII banner |
