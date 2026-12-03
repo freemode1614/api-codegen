@@ -220,9 +220,7 @@ export function cookieHeaderExpression(
 	const entries = parameters
 		.filter((p) => p.in === 'cookie')
 		.map((parameter) => {
-			const id = t.createIdentifier(
-				Base.camelCase(Base.normalize(parameter.name))
-			);
+			const id = t.createIdentifier(Base.toIdentifier(parameter.name));
 			return t.createConditionalExpression(
 				t.createBinaryExpression(
 					id,

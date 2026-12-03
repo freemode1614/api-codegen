@@ -111,6 +111,18 @@ export abstract class Base {
 	}
 
 	/**
+	 * Converts arbitrary text into a legal TypeScript variable identifier.
+	 * Keywords keep the `_` suffix that `normalize` adds, since `camelCase`
+	 * would otherwise strip it and emit a reserved word.
+	 * @param text - Input text.
+	 * @returns - A legal identifier.
+	 */
+	static toIdentifier(text: string): string {
+		const name = Base.camelCase(Base.normalize(text));
+		return typescriptKeywords.has(name) ? `${name}_` : name;
+	}
+
+	/**
 	 * Normalizes a string by replacing special characters and avoiding TypeScript keywords.
 	 * @param text - Input text to normalize.
 	 * @returns - The normalized string.
