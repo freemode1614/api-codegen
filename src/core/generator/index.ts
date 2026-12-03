@@ -434,7 +434,7 @@ export class Generator {
 				tag: 'param',
 				paramName: paramName,
 				type: `${paramType}${isOptional ? ' | undefined' : ''}`,
-				comment: `${inPrefix}${p.description ?? ''}`,
+				comment: `${inPrefix}${p.description?.trim() ?? ''}`,
 			});
 		}
 
@@ -453,7 +453,7 @@ export class Generator {
 					tag: 'param',
 					paramName: paramName,
 					type: `${paramType}${isOptional ? ' | undefined' : ''}`,
-					comment: schema.description ?? '',
+					comment: schema.description?.trim() ?? '',
 				});
 			}
 		}
@@ -1369,6 +1369,7 @@ export class Generator {
 
 					const mergedDescription = [description, summary]
 						.filter(Boolean)
+						.map((part) => part?.trim())
 						.join('. ');
 					Generator.addComments(
 						statement,

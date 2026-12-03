@@ -1,8 +1,12 @@
+import cp from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { codeGen } from '../src/openapi/index.js';
+
+const exec = promisify(cp.exec);
 
 const spec = {
 	openapi: '3.0.0',
@@ -102,6 +106,18 @@ describe('parameter serialization', () => {
 			expect(code).toContain('session=');
 			expect(code).toContain('.filter(Boolean)');
 			expect(code).toContain('.join("; ")');
+		}
+	});
+
+	it('generated parameter code type-checks', async () => {
+		const code = await generate('fetch');
+		const file = path.join(os.tmpdir(), `apicodegen-params-${process.pid}.ts`);
+		await fs.writeFile(file, code);
+		try {
+			const { stderr } = await exec(`./node_modules/.bin/tsc ${file} --noEmit`);
+			expect(stderr).toBeFalsy();
+		} finally {
+			await fs.rm(file, { force: true });
 		}
 	});
 });
