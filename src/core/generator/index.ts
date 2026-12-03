@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-enum-comparison */
 /* eslint-disable no-case-declarations */
 
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { format } from 'prettier';
 import type {
 	BindingElement,
@@ -23,6 +24,7 @@ import {
 } from 'typescript';
 import type { Adapter, BodyKind } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
+import { createErrors } from '../errors.js';
 import type {
 	ArrayTypeSchemaObject,
 	MediaTypeObject,
@@ -80,9 +82,13 @@ export class Generator {
 
 	static async write(code: string, filepath: string) {
 		try {
+			await mkdir(dirname(filepath), { recursive: true });
 			await writeFile(filepath, code);
 		} catch (error) {
-			console.error(error);
+			throw createErrors.writeFailed(
+				filepath,
+				error instanceof Error ? error : new Error(String(error))
+			);
 		}
 	}
 

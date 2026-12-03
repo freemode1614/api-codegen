@@ -5,7 +5,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 [![npm version](https://badge.fury.io/js/@moccona%2Fapicodegen.svg)](https://www.npmjs.com/package/@moccona/apicodegen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-blue.svg)](https://nodejs.org)
-[![Test](https://img.shields.io/badge/tests-149%20passed-green)](https://github.com/freemode1614/api-codegen)
+[![Test](https://img.shields.io/badge/tests-417%20passed-green)](https://github.com/freemode1614/api-codegen)
 [![Build](https://img.shields.io/badge/build-tsdown-blue)](https://github.com/freemode1614/api-codegen)
 
 ---
@@ -30,7 +30,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 
 | Feature | Description |
 |---------|-------------|
-| **Multi-version Support** | Full support for OpenAPI 2.0, 3.0, and 3.1 |
+| **Multi-version Support** | Core support for OpenAPI 2.0, 3.0, and 3.1 (see [Roadmap](ROADMAP.md) for gaps) |
 | **TypeScript First** | Generates complete type definitions and type-safe API functions |
 | **Multiple Adaptors** | Built-in `fetch` and `axios` HTTP client support |
 | **CLI Tool** | Simple command-line interface with retro ASCII banner |
@@ -113,7 +113,7 @@ apicodegen ./docs/openapi.json -o ./src/generated/api.ts
 apicodegen ./openapi.json -a axios -b https://api.example.com -o ./src/api.ts
 
 # Watch mode for development
-apicodegen ./openapi.yaml -w -o ./src/api.ts -v
+apicodegen ./openapi.json -w -o ./src/api.ts -v
 ```
 
 ---
@@ -292,7 +292,7 @@ export type Pet = {
 | `path` | ✅ | `/users/{id}` |
 | `query` | ✅ | `?page=1&limit=10` |
 | `header` | ✅ | `X-API-Key: xxx` |
-| `cookie` | ✅ | `session=xxx` |
+| `cookie` | ❌ | Not emitted yet; planned for v0.2 |
 | `body` | ✅ | JSON and FormData |
 
 ### Request Body Formats
@@ -307,11 +307,11 @@ export type Pet = {
 
 ### OpenAPI Versions
 
-| Version | Status |
-|---------|--------|
-| OpenAPI 2.0 (Swagger) | ✅ |
-| OpenAPI 3.0 | ✅ |
-| OpenAPI 3.1 | ✅ |
+| Version | Status | Notes |
+|---------|--------|-------|
+| OpenAPI 2.0 (Swagger) | ✅ | |
+| OpenAPI 3.0 | ✅ | |
+| OpenAPI 3.1 | ⚠️ | Core schemas work; `type` arrays, `const`, and webhooks are planned |
 
 ---
 
@@ -380,7 +380,7 @@ npx @moccona/apicodegen <url> -o ./src/api.ts
 
 - 📄 [CHANGELOG](CHANGELOG.md) - Recent updates
 - 🐛 [GitHub Issues](https://github.com/freemode1614/api-codegen/issues) - Report bugs
-- 📖 [docs/roadmap.md](docs/roadmap.md) - Future plans
+- 📖 [ROADMAP.md](ROADMAP.md) - Future plans
 
 ---
 
@@ -432,12 +432,13 @@ src/
 
 ## 🗺️ Roadmap
 
-See [docs/roadmap.md](docs/roadmap.md) for detailed future plans:
+See [ROADMAP.md](ROADMAP.md) for the detailed, versioned plan:
 
-- **v0.1.0** - TypeScript strict mode, config files, enhanced errors
-- **v0.2.0** - Plugin system, template engine, incremental generation
-- **v0.3.0** - VSCode LSP, GitHub Action, mock server
-- **v0.4.0+** - Web UI, GraphQL support
+- **v0.1.3** - Trust patch: TLS verification, write errors, docs accuracy
+- **v0.2.0** - Spec fidelity: YAML, OpenAPI 3.1 schemas, multi-response, parameter serialization
+- **v0.3.0** - Client quality: error contract, auth, external `$ref`, multi-file output
+- **v0.4.0** - Integrations: plugin API decision, Vite HMR, config/CLI DX
+- **v1.0.0** - Stable public API
 
 ---
 

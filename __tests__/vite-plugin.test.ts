@@ -78,6 +78,28 @@ describe('apiCodeGenPlugin', () => {
 		expect(written).toBe('export const x = 1;');
 	});
 
+	it('creates parent directories for nested output paths', async () => {
+		const specPath = path.join(tmpRoot, 'spec.json');
+		await fs.writeFile(specPath, '{}');
+		const outputPath = path.join(tmpRoot, 'nested', 'deeper', 'out.ts');
+
+		mockedCodeGen.mockResolvedValue({
+			code: 'export const nested = true;',
+			stats: { endpoints: 0, schemas: 0, duration: 1 },
+		});
+
+		const plugin = apiCodeGenPlugin([
+			{ name: 'nested', spec: specPath, output: outputPath },
+		]);
+		const configHook = (plugin as { config: Function }).config;
+
+		await configHook({}, { command: 'build' });
+
+		await expect(fs.readFile(outputPath, 'utf8')).resolves.toBe(
+			'export const nested = true;'
+		);
+	});
+
 	it('skips type checking when typeCheck=false', async () => {
 		const specPath = path.join(tmpRoot, 'spec.json');
 		await fs.writeFile(specPath, '{}');

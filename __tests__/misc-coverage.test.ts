@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub undici at module level so Base.fetchDoc never hits the network.
 vi.mock('undici', async () => {
@@ -11,11 +11,15 @@ vi.mock('undici', async () => {
 	};
 });
 
-import { logger } from '../src/cli/logger.js';
-import { printError } from '../src/core/errors.js';
-import { ApicodegenError, createErrors, isApicodegenError } from '../src/core/errors.js';
-import { Base } from '../src/core/base/Base.js';
 import { request } from 'undici';
+import { logger } from '../src/cli/logger.js';
+import { Base } from '../src/core/base/Base.js';
+import {
+	ApicodegenError,
+	createErrors,
+	isApicodegenError,
+	printError,
+} from '../src/core/errors.js';
 
 describe('logger.error', () => {
 	let errorSpy: ReturnType<typeof vi.spyOn>;
@@ -105,20 +109,24 @@ describe('Base.fetchDoc', () => {
 			statusCode: 404,
 			body: { json: vi.fn() },
 		} as never);
-		await expect(Base.fetchDoc('https://example.com/spec.json')).rejects.toThrow(
-			/HTTP 404/
-		);
+		await expect(
+			Base.fetchDoc('https://example.com/spec.json')
+		).rejects.toThrow(/HTTP 404/);
 	});
 
 	it('throws a descriptive error when response body is not valid JSON', async () => {
 		// body.json() throws synchronously to hit the catch branch on L181
 		mockedRequest.mockResolvedValue({
 			statusCode: 200,
-			body: { json: vi.fn(() => { throw new Error('bad json'); }) },
+			body: {
+				json: vi.fn(() => {
+					throw new Error('bad json');
+				}),
+			},
 		} as never);
-		await expect(Base.fetchDoc('https://example.com/spec.json')).rejects.toThrow(
-			/Failed to parse JSON response/
-		);
+		await expect(
+			Base.fetchDoc('https://example.com/spec.json')
+		).rejects.toThrow(/Failed to parse JSON response/);
 	});
 
 	it('returns parsed JSON on success', async () => {
@@ -126,8 +134,36 @@ describe('Base.fetchDoc', () => {
 			statusCode: 200,
 			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
 		} as never);
-		const result = await Base.fetchDoc<{ ok: boolean }>('https://example.com/spec.json');
+		const result = await Base.fetchDoc<{ ok: boolean }>(
+			'https://example.com/spec.json'
+		);
 		expect(result).toEqual({ ok: true });
+	});
+
+	it('verifies TLS by default (no custom dispatcher)', async () => {
+		mockedRequest.mockResolvedValue({
+			statusCode: 200,
+			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+		} as never);
+
+		await Base.fetchDoc('https://example.com/spec.json');
+
+		const init = mockedRequest.mock.calls[0]?.[1] as Record<string, unknown>;
+		expect(init.dispatcher).toBeUndefined();
+		expect(init).not.toHaveProperty('insecure');
+	});
+
+	it('uses an insecure dispatcher only when requestOptions.insecure is true', async () => {
+		mockedRequest.mockResolvedValue({
+			statusCode: 200,
+			body: { json: vi.fn().mockResolvedValue({ ok: true }) },
+		} as never);
+
+		await Base.fetchDoc('https://example.com/spec.json', { insecure: true });
+
+		const init = mockedRequest.mock.calls[0]?.[1] as Record<string, unknown>;
+		expect(init.dispatcher).toBeDefined();
+		expect(init).not.toHaveProperty('insecure');
 	});
 });
 

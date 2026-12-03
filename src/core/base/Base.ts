@@ -287,6 +287,7 @@ export abstract class Base {
 	 *
 	 * @param url - The URL or filesystem path to fetch the documentation from.
 	 * @param requestInit - Additional request parameters (only used for http(s)).
+	 *   TLS certificates are verified by default; set `insecure: true` to opt out.
 	 * @returns - A promise resolving to the fetched documentation data.
 	 */
 	static async fetchDoc<T = unknown>(
@@ -298,14 +299,13 @@ export abstract class Base {
 			return Base.readLocalDoc<T>(source);
 		}
 
-		const agent = new Agent({
-			connect: { rejectUnauthorized: false },
-		});
-
+		const { insecure = false, ...init } = requestInit;
 		const { body, statusCode } = await request(source, {
 			method: 'GET',
-			dispatcher: agent,
-			...requestInit,
+			...(insecure
+				? { dispatcher: new Agent({ connect: { rejectUnauthorized: false } }) }
+				: {}),
+			...init,
 		});
 
 		if (statusCode >= 400) {

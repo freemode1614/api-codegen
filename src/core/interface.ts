@@ -154,6 +154,11 @@ export type FetchDocRequestInit = {
 	method?: string;
 	body?: string | FormData;
 	headers?: Record<string, string>;
+	/**
+	 * Skip TLS certificate verification when fetching the spec.
+	 * Only use this for trusted local/self-signed endpoints.
+	 */
+	insecure?: boolean;
 };
 
 export enum Adaptors {

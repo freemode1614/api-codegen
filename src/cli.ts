@@ -105,7 +105,10 @@ cli
 	.argument('[spec]', 'URL or path to OpenAPI documentation')
 	.option('-s, --spec <path>', 'OpenAPI spec file path or URL')
 	.option('-o, --output <path>', 'Output file path')
-	.option('-a, --adaptor <type>', 'HTTP client adaptor (fetch|axios)', 'fetch')
+	.option(
+		'-a, --adaptor <type>',
+		'HTTP client adaptor (fetch|axios, default: fetch)'
+	)
 	.option('-b, --baseURL <url>', 'Base URL for API endpoints')
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')

@@ -295,6 +295,19 @@ export const createErrors = {
 		});
 	},
 
+	writeFailed(path: string, cause?: Error): ApicodegenError {
+		return new ApicodegenError({
+			code: ErrorCodes.GENERATION_FAILED,
+			message: 'Failed to write generated code',
+			location: path,
+			suggestions: [
+				'Check that the output path is writable',
+				'Ensure the output directory can be created',
+			],
+			cause,
+		});
+	},
+
 	typeCheckFailed(
 		path: string,
 		_errors: string[],

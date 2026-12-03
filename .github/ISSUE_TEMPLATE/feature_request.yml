@@ -9,7 +9,7 @@ body:
         Thanks for taking the time to suggest an improvement.
 
         Please make sure you've read our [Contributing Guide](../../CONTRIBUTING.md#issue-guidelines)
-        and [Roadmap](../../docs/roadmap.md) before opening this — your idea may already be planned.
+        and [Roadmap](../../ROADMAP.md) before opening this — your idea may already be planned.
 
   - type: checkboxes
     id: preliminaries
@@ -18,7 +18,7 @@ body:
       options:
         - label: I have searched the [existing issues](https://github.com/freemode1614/api-codegen/issues?q=is%3Aissue) and this is not a duplicate.
           required: true
-        - label: I have read the [Roadmap](../../docs/roadmap.md) and this is not already planned.
+        - label: I have read the [Roadmap](../../ROADMAP.md) and this is not already planned.
           required: true
 
   - type: dropdown

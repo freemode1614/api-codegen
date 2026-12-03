@@ -1,0 +1,117 @@
+# Roadmap
+
+> 状态快照：`v0.1.2`（2026-12）· 417 个测试通过 · 覆盖率 91.9% statements / 86.5% branches · Node ≥ 24
+>
+> 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
+
+## 定位与原则
+
+`@moccona/apicodegen` 是一个 **spec → TypeScript 客户端** 的生成器，不是运行时 SDK，也不是完整的 OpenAPI 校验器。
+
+优先级固定为：
+
+1. **正确性**：生成的代码必须能编译、能发对请求、类型与 spec 一致。
+2. **兼容性**：OpenAPI 2.0 / 3.0 / 3.1 的常用子集行为一致。
+3. **可诊断**：失败时有明确错误码、位置和修复建议。
+4. **扩展性**：最后才做插件/生态。
+
+非目标（至少 1.0 前不做）：运行时请求库、mock server、GUI、完整 spec 校验器、GraphQL/AsyncAPI 核心支持。README 旧版本里提到的 VSCode LSP、GitHub Action、Web UI 也暂缓，避免摊薄正确性投入。
+
+---
+
+## 现状判断
+
+已经可靠的部分：
+
+- OpenAPI 2.0 / 3.0 / 3.1 的基本 schema、`$ref`、`allOf` / `oneOf` / `anyOf`、枚举。
+- `fetch` / `axios` 两套 adaptor，JSON、multipart、urlencoded、SSE。
+- 本地文件与远程 JSON spec、Vite 插件缓存、统一错误模型。
+- 417 个测试 + CI 的 lint / typecheck / test / build 四道门。
+
+但 README 的能力声明领先于实现，且有几处会静默出错：
+
+| 领域 | 现状 | 影响 |
+| --- | --- | --- |
+| YAML | README 宣传支持，代码只做 `JSON.parse`（`Base.ts` / `openapi/index.ts`）；`api-docs/` 里有 56 个 YAML fixture 目前未纳入测试矩阵 | 用户按 README 用 `.yaml` 会直接失败 |
+| OpenAPI 3.1 | `type: ['string', 'null']`、`const`、webhooks 未建模；`toTypeNode` 对数组型 `type` 落到 `unknown` | “3.1 已支持”名不副实 |
+| 多状态码 | 每个 operation 只取第一个 response code（V2/V3/V3_1 都有 `break`） | 错误响应、204/201 类型丢失，无法生成状态码联合类型 |
+| 参数 | cookie 参数在生成前被过滤；可选 query 会拼出 `undefined`；`style` / `explode` 未实现 | 生成的请求与 spec 不一致 |
+| 写文件 | `Generator.write` 不创建父目录，且 catch 后只 `console.error` | 嵌套输出路径静默失败，CI 可能误绿 |
+| 网络 | 拉取 spec 时硬编码 `rejectUnauthorized: false` | 默认关闭 TLS 校验，存在中间人风险 |
+| 鉴权 | 不读取 `securitySchemes`；只支持自定义 axios 实例 | 用户需要自己接线，且没有文档化的生成方案 |
+| Vite | 只在 `config` hook 里生成一次，没有 dev watch / HMR | 改 spec 后需要重启 dev server |
+| 插件 | PR #41（4.8k 行、6 个能力）已因范围过大关闭，分支已删除 | 扩展性暂缓；重启时需要拆成小 PR |
+
+---
+
+## 版本路线
+
+### v0.1.3 — 信任补丁（现在，约 1 周）
+
+目标：先消除「静默失败」和「默认不安全」，不引入新功能。
+
+- 拉取 spec 默认校验证书；新增显式 `insecure` / `requestOptions` 开关。
+- `Generator.write` 创建父目录，失败时抛 `ApicodegenError`，不再吞错。
+- 修正 README 中不成立的声明：YAML、cookie、3.1 完整度、测试徽章；修正失效的 roadmap 链接。
+- 为嵌套输出路径和写入失败补回归测试。
+- 修正 CLI `--adaptor` 默认值覆盖配置文件的问题（`--adaptor` 未显式传入时不应写进 CLI overrides）。
+
+**完成标准**：`pnpm lint && pnpm typecheck && pnpm test && pnpm build` 全绿，且生成文件在临时目录不存在时能正确报错。
+
+### v0.2.0 — Spec 保真（约 4–6 周）
+
+目标：让 README 声称支持的 spec 子集真正成立。
+
+- **YAML**：本地与远程都支持。引入维护中的 `yaml` 解析器（生成代码仍是零运行时依赖）；保留 `E_SPEC_PARSE_FAILED` 的定位信息。
+- **OpenAPI 3.1 / JSON Schema**：支持 `type` 数组与 `null`、`const`、3.0 的 `nullable`、`additionalProperties`（至少 `Record<string, unknown>`）。
+- **多响应**：建模所有状态码；返回类型取 2xx（无 2xx 时取第一个），错误响应进入类型模型，为 0.3 的错误处理铺路。
+- **参数序列化**：cookie 参数、可选 query 的省略、path 参数编码，以及 `form` / `spaceDelimited` / `pipeDelimited` 的 `explode` 组合；`deepObject` 可延后。
+- **测试矩阵**：把 `api-docs/` 的 YAML 纳入现有 2.0/3.0/3.1 生成 + `tsc --noEmit` 矩阵；为上述行为加最小 fixture。
+
+**完成标准**：同一份 spec 的 JSON 与 YAML 生成结果一致；新增 fixture 全部通过生成后类型检查。
+
+### v0.3.0 — 客户端质量（约 4–6 周）
+
+目标：从「能生成」到「生成出来敢在生产用」。
+
+- **错误契约**：非 2xx 的处理策略可配置（`throw` 抛带 status/body 的错误；`result` 返回判别联合），默认保持现状以避免破坏性变更。
+- **鉴权**：读取 `securitySchemes`，生成 header/query/cookie 注入，或提供明确的自定义 hook；README 给出 axios/fetch 两种接法。
+- **外部 `$ref`**：跨文件、远程 URL 的引用解析；循环引用继续支持。
+- **判别联合**：`discriminator.mapping` → 可辨识联合类型。
+- **多文件输出**：按 tag 或用户配置拆分文件；若后续插件能力落地，优先复用 `writeFile` hook。
+- **请求控制**：生成函数接受 `signal`、额外 headers、fetch 超时；保持零运行时依赖。
+
+**完成标准**：至少 3 个真实 spec（Petstore 3.1、GitHub、一个 FastAPI 导出）生成后类型检查通过，且错误分支有测试。
+
+### v0.4.0 — 集成与 DX（约 4–6 周）
+
+目标：降低接入成本，并清理遗留的扩展性决策。
+
+- **插件 API**：暂缓。PR #41 已关闭；若重启，只做最小切片（`fetchSpec` + `writeFile`），每个能力单独 PR，不整包引入 registry。
+- **Vite**：生成移到 `buildStart`，开发期监听 spec 并触发 HMR；`addWatchFile` 纳入依赖图；缓存键纳入生成器版本，升级后不再命中旧产物。
+- **配置 / CLI**：支持 `apicodegen.config.ts`（用 `jiti` 类加载器）、多 spec 配置、`--typecheck`（`typeCheck` 字段目前在 CLI 无效）、配置 schema 校验。
+- **文档**：把本地 `docs/plans/` 里的 config / error 设计文档状态标成已完成或已废弃，避免和实现漂移。
+
+**完成标准**：Vite dev 下修改 spec 无需重启；若落地插件能力，需要文档、示例和至少一个第三方 adaptor 的端到端测试。
+
+### v1.0.0 — 稳定契约
+
+- 冻结公开 API，明确 semver 与弃用策略。
+- 真实 spec 合约测试集（2.0 / 3.0 / 3.1）纳入 CI。
+- 生成代码在 TypeScript 5.x 最低支持版本上验证。
+- 性能预算：大 spec（>10 MB / >1000 operations）的生成时间与内存有基线。
+- 安全复查：TLS、路径遍历、远程 `$ref`、写入目标。
+
+---
+
+## 需要拍板的三个问题
+
+1. **插件 API 何时重启？** PR #41 已关闭且分支删除。建议等 v0.2 / v0.3 的 spec 保真与客户端质量完成后再评估，只做最小切片。
+2. **YAML 依赖换正确性，是否接受？** 建议接受；`yaml` 只影响生成器本身，不影响生成代码的零依赖承诺。
+3. **响应类型要不要破坏性调整？** 多状态码会改变现有函数签名；按 0.x 规则走 minor，并在 CHANGELOG 写清楚迁移方式。
+
+## 跟踪方式
+
+- 每个版本一个 GitHub milestone；issue 标签建议 `area:spec`、`area:client`、`area:cli`、`area:vite`、`area:plugins`、`good first issue`。
+- 用户可见变更必须带 changeset；发布流程见 [`.agents/skills/releasing/SKILL.md`](./.agents/skills/releasing/SKILL.md)。
+- 每个条目的 Definition of Done：测试 + 文档 + changeset + `pnpm build` 后生成物可用。

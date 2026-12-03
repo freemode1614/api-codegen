@@ -213,7 +213,7 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 		}
 
 		if (config.output) {
-			await fs.writeFile(config.output, result.code);
+			await fs.outputFile(config.output, result.code);
 		}
 
 		// Run type check if enabled
