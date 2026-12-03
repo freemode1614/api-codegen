@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 
-import type { FetchDocRequestInit } from './interface.js';
+import type { ErrorMode, FetchDocRequestInit } from './interface.js';
 import { Adaptors } from './interface.js';
 
 /**
@@ -31,6 +31,8 @@ export interface ApicodegenConfig {
 	watch?: boolean;
 	/** Request options for fetching spec */
 	requestOptions?: FetchDocRequestInit;
+	/** Non-2xx handling for generated clients (throw|result; default: as-is) */
+	errorMode?: ErrorMode;
 }
 
 /**
@@ -73,6 +75,7 @@ const ENV_MAPPINGS: Record<string, keyof ApicodegenConfig> = {
 	APICODEGEN_VERBOSE: 'verbose',
 	APICODEGEN_WATCH: 'watch',
 	APICODEGEN_TYPE_CHECK: 'typeCheck',
+	APICODEGEN_ERROR_MODE: 'errorMode',
 };
 
 /**
@@ -96,6 +99,12 @@ function loadFromEnv(): Partial<ApicodegenConfig> {
 						config[configKey] = value as ConfigAdaptor;
 					}
 					// else: silently ignore invalid adaptor value.
+					break;
+				case 'errorMode':
+					if (value === 'throw' || value === 'result') {
+						config.errorMode = value;
+					}
+					// else: silently ignore invalid error mode.
 					break;
 				default:
 					config[configKey] = value;
@@ -300,6 +309,7 @@ export function configToCLIOptions(
 	if (config.spec) options.spec = config.spec;
 	if (config.output) options.output = config.output;
 	if (config.adaptor) options.adaptor = config.adaptor;
+	if (config.errorMode) options.errorMode = config.errorMode;
 	if (config.baseURL) options.baseURL = config.baseURL;
 	if (config.verbose) options.verbose = config.verbose;
 	if (config.watch) options.watch = config.watch;
@@ -321,5 +331,6 @@ export function toProviderOptions(config: ResolvedConfig) {
 		importClientSource: config.importClientSource,
 		verbose: config.verbose,
 		requestOptions: config.requestOptions,
+		errorMode: config.errorMode,
 	};
 }

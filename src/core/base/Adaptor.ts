@@ -6,7 +6,11 @@
 
 import type { Expression, Statement } from 'typescript';
 import { SyntaxKind, factory as t } from 'typescript';
-import type { MediaTypeObject, ParameterObject } from '../interface.js';
+import type {
+	ErrorMode,
+	MediaTypeObject,
+	ParameterObject,
+} from '../interface.js';
 import { Base } from './Base.js';
 
 /**
@@ -119,6 +123,7 @@ export abstract class Adapter {
 	 * @param {BodyKind} bodyKind - How the request body should be encoded
 	 * @param {string | undefined} bodyContentType - The Content-Type header to set (undefined means "let the runtime decide", e.g. for multipart with boundary)
 	 * @param {boolean} useJSONResponse - Flag indicating whether the response should be parsed as JSON
+	 * @param {ErrorMode | undefined} errorMode - Non-2xx handling (undefined keeps current behaviour)
 	 * @returns {Statement[]} An array of TypeScript AST statements representing the generated code
 	 */
 	abstract client(
@@ -130,6 +135,7 @@ export abstract class Adapter {
 		adapter: Adapter,
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
-		useJSONResponse: boolean
+		useJSONResponse: boolean,
+		errorMode?: ErrorMode
 	): Statement[];
 }

@@ -182,6 +182,17 @@ export enum Adaptors {
 	axios = 'axios',
 }
 
+/**
+ * How generated clients handle non-2xx responses.
+ *
+ * - `throw`  — reject with an error carrying `status` and `body`.
+ * - `result` — resolve a `{ ok, status, data | error }` discriminated union.
+ *
+ * Omitted keeps the adaptor's current behaviour (fetch returns the response
+ * as-is; axios rejects on non-2xx).
+ */
+export type ErrorMode = 'throw' | 'result';
+
 export type ProviderInitOptions = {
 	docURL: string;
 	output: string;
@@ -190,6 +201,8 @@ export type ProviderInitOptions = {
 	requestOptions?: FetchDocRequestInit;
 	verbose?: boolean;
 	adaptor?: keyof typeof Adaptors;
+	/** How generated clients handle non-2xx responses (default: leave as-is). */
+	errorMode?: ErrorMode;
 };
 
 export interface ProviderInitResult {

@@ -22,7 +22,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'none',
 			undefined,
-			false
+			false,
+			undefined
 		);
 		expect(Array.isArray(stmts)).toBe(true);
 		expect(stmts).toHaveLength(1);
@@ -38,7 +39,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'none',
 			undefined,
-			false
+			false,
+			undefined
 		);
 		// Just verify we get one statement and it includes header info
 		expect(stmts).toHaveLength(1);
@@ -54,7 +56,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'json',
 			'application/json',
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -69,7 +72,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'form-data',
 			undefined,
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -84,7 +88,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'urlencoded',
 			'application/x-www-form-urlencoded',
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -99,7 +104,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'none',
 			undefined,
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -109,12 +115,16 @@ describe('AxiosAdapter', () => {
 			'/upload',
 			'post',
 			[],
-			{ type: 'application/octet-stream', schema: { type: 'string', format: 'binary' } },
+			{
+				type: 'application/octet-stream',
+				schema: { type: 'string', format: 'binary' },
+			},
 			undefined,
 			adapter,
 			'binary',
 			'application/octet-stream',
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -129,7 +139,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'json',
 			'application/json',
-			false
+			false,
+			undefined
 		);
 		expect(stmts).toHaveLength(1);
 	});
@@ -144,7 +155,8 @@ describe('AxiosAdapter', () => {
 			adapter,
 			'none',
 			undefined,
-			false
+			false,
+			undefined
 		);
 		// Print the AST to string and verify the method is uppercase
 		const ts = require('typescript') as typeof import('typescript');
@@ -156,7 +168,9 @@ describe('AxiosAdapter', () => {
 			true,
 			ts.ScriptKind.TS
 		);
-		const printed = stmts.map((s) => printer.printNode(ts.EmitHint.Unspecified, s, src)).join('\n');
+		const printed = stmts
+			.map((s) => printer.printNode(ts.EmitHint.Unspecified, s, src))
+			.join('\n');
 		expect(printed).toContain('method: "POST"');
 	});
 });

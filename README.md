@@ -98,6 +98,7 @@ pnpm add -D @moccona/apicodegen
 | `--spec` | `-s` | OpenAPI spec file path or URL | Required |
 | `--adaptor` | `-a` | HTTP client (`fetch` or `axios`) | `fetch` |
 | `--baseURL` | `-b` | API base URL | - |
+| `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
@@ -116,6 +117,19 @@ apicodegen ./openapi.json -a axios -b https://api.example.com -o ./src/api.ts
 
 # Watch mode for development
 apicodegen ./openapi.json -w -o ./src/api.ts -v
+```
+
+### Error handling
+
+By default `fetch` clients return the response as-is and `axios` keeps its
+default reject-on-non-2xx behaviour. Set `--error-mode` (or `errorMode` in
+config) for an explicit contract:
+
+- `throw` — rejects with an `Error` carrying `status` and the raw `body` text.
+- `result` — resolves `{ ok: true, status, data }` or `{ ok: false, status, error }`.
+
+```bash
+apicodegen ./openapi.json --error-mode result -o ./src/api.ts
 ```
 
 ---
@@ -153,6 +167,7 @@ export default defineConfig({
 | `docURL` | `string` | Yes* | OpenAPI document URL (alias for `spec`) |
 | `output` | `string` | Yes | Output file path |
 | `adaptor` | `'fetch' \| 'axios'` | No | HTTP client (default: `fetch`) |
+| `errorMode` | `'throw' \| 'result'` | No | Non-2xx handling (default: leave response as-is) |
 | `baseURL` | `string` | No | API base URL |
 | `importClientSource` | `string` | No | Custom client import source |
 | `verbose` | `boolean` | No | Enable verbose logging |

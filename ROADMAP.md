@@ -82,7 +82,7 @@
 
 目标：从「能生成」到「生成出来敢在生产用」。
 
-- **错误契约**：非 2xx 的处理策略可配置（`throw` 抛带 status/body 的错误；`result` 返回判别联合），默认保持现状以避免破坏性变更。
+- **错误契约**（已完成 2026-12）：`errorMode` 可选 `throw`（抛带 status/body 的错误）或 `result`（返回判别联合）；默认保持现状，`fetch` 原样返回、`axios` 默认拒绝非 2xx。
 - **鉴权**：读取 `securitySchemes`，生成 header/query/cookie 注入，或提供明确的自定义 hook；README 给出 axios/fetch 两种接法。
 - **外部 `$ref`**：跨文件、远程 URL 的引用解析；循环引用继续支持。
 - **判别联合**：`discriminator.mapping` → 可辨识联合类型。

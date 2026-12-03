@@ -5,11 +5,12 @@
  */
 
 import type {
+	Expression,
 	PropertyAssignment,
 	Statement,
 	TypeReferenceNode,
 } from 'typescript';
-import { factory as t } from 'typescript';
+import { NodeFlags, SyntaxKind, factory as t } from 'typescript';
 import {
 	Adapter,
 	type BodyKind,
@@ -17,7 +18,11 @@ import {
 } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { Generator } from '../generator/index.js';
-import type { MediaTypeObject, ParameterObject } from '../interface.js';
+import type {
+	ErrorMode,
+	MediaTypeObject,
+	ParameterObject,
+} from '../interface.js';
 
 /**
  * Adapter class implementing support for generating code that makes use of the Axios HTTP client library.
@@ -63,7 +68,8 @@ export class AxiosAdapter extends Adapter {
 		adapter: Adapter,
 		bodyKind: BodyKind,
 		bodyContentType: string | undefined,
-		_shouldUseJSONResponse: boolean
+		_shouldUseJSONResponse: boolean,
+		errorMode?: ErrorMode
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -124,7 +130,7 @@ export class AxiosAdapter extends Adapter {
 				);
 			}
 
-			let bodyExpr: import('typescript').Expression | undefined;
+			let bodyExpr: Expression | undefined;
 			switch (bodyKind) {
 				case 'form-data':
 					bodyExpr = t.createIdentifier('fd');
@@ -152,26 +158,149 @@ export class AxiosAdapter extends Adapter {
 			return t.createObjectLiteralExpression(properties, true);
 		};
 
-		// Construct the fetch call and return statement
+		// Construct the axios call and return statement
+		const axiosCall = t.createCallExpression(
+			t.createIdentifier(adapter.name),
+			response?.schema
+				? [
+						Generator.toTypeNode(
+							response.schema
+						) as unknown as TypeReferenceNode,
+					]
+				: // No schema declared — type the response as `unknown`
+					// so the function signature stays explicit.
+					[
+						t.createTypeReferenceNode(
+							t.createIdentifier('unknown')
+						) as unknown as TypeReferenceNode,
+					],
+			[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
+		);
+
+		// Axios rejects on non-2xx by default, so `throw` needs no extra code.
+		if (errorMode !== 'result') {
+			statements.push(t.createReturnStatement(axiosCall));
+			return statements;
+		}
+
+		const prop = (name: string, value: Expression) =>
+			t.createPropertyAssignment(t.createIdentifier(name), value);
+		const resProp = (name: string) =>
+			t.createPropertyAccessExpression(
+				t.createIdentifier('res'),
+				t.createIdentifier(name)
+			);
+		const errorProp = (name: string) =>
+			t.createPropertyAccessExpression(
+				t.createPropertyAccessExpression(
+					t.createIdentifier('failure'),
+					t.createIdentifier('response')
+				),
+				t.createIdentifier(name)
+			);
+		const result = (ok: boolean, key: string, value: Expression) =>
+			t.createObjectLiteralExpression(
+				[
+					prop(
+						'ok',
+						t.createAsExpression(
+							ok ? t.createTrue() : t.createFalse(),
+							t.createTypeReferenceNode(t.createIdentifier('const'))
+						)
+					),
+					prop('status', ok ? resProp('status') : errorProp('status')),
+					prop(key, value),
+				],
+				true
+			);
+
 		statements.push(
-			t.createReturnStatement(
-				t.createCallExpression(
-					t.createIdentifier(adapter.name),
-					response?.schema
-						? [
-								Generator.toTypeNode(
-									response.schema
-								) as unknown as TypeReferenceNode,
-							]
-						: // No schema declared — type the response as `unknown`
-							// so the function signature stays explicit.
-							[
-								t.createTypeReferenceNode(
-									t.createIdentifier('unknown')
-								) as unknown as TypeReferenceNode,
-							],
-					[Generator.toUrlTemplate(uri, parameters), toLiterlExpression()]
-				)
+			t.createTryStatement(
+				t.createBlock(
+					[
+						t.createVariableStatement(
+							undefined,
+							t.createVariableDeclarationList(
+								[
+									t.createVariableDeclaration(
+										t.createIdentifier('res'),
+										undefined,
+										undefined,
+										t.createAwaitExpression(axiosCall)
+									),
+								],
+								NodeFlags.Const
+							)
+						),
+						t.createReturnStatement(result(true, 'data', resProp('data'))),
+					],
+					true
+				),
+				t.createCatchClause(
+					t.createVariableDeclaration(t.createIdentifier('err')),
+					t.createBlock(
+						[
+							t.createVariableStatement(
+								undefined,
+								t.createVariableDeclarationList(
+									[
+										t.createVariableDeclaration(
+											t.createIdentifier('failure'),
+											undefined,
+											undefined,
+											t.createAsExpression(
+												t.createIdentifier('err'),
+												t.createTypeLiteralNode([
+													t.createPropertySignature(
+														undefined,
+														t.createIdentifier('response'),
+														t.createToken(SyntaxKind.QuestionToken),
+														t.createTypeLiteralNode([
+															t.createPropertySignature(
+																undefined,
+																t.createIdentifier('status'),
+																undefined,
+																t.createKeywordTypeNode(
+																	SyntaxKind.NumberKeyword
+																)
+															),
+															t.createPropertySignature(
+																undefined,
+																t.createIdentifier('data'),
+																undefined,
+																t.createKeywordTypeNode(
+																	SyntaxKind.UnknownKeyword
+																)
+															),
+														])
+													),
+												])
+											)
+										),
+									],
+									NodeFlags.Const
+								)
+							),
+							t.createIfStatement(
+								t.createPropertyAccessExpression(
+									t.createIdentifier('failure'),
+									t.createIdentifier('response')
+								),
+								t.createBlock(
+									[
+										t.createReturnStatement(
+											result(false, 'error', errorProp('data'))
+										),
+									],
+									true
+								)
+							),
+							t.createThrowStatement(t.createIdentifier('err')),
+						],
+						true
+					)
+				),
+				undefined
 			)
 		);
 

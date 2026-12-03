@@ -28,6 +28,7 @@ import { Base } from '../base/Base.js';
 import { createErrors } from '../errors.js';
 import type {
 	ArrayTypeSchemaObject,
+	ErrorMode,
 	MediaTypeObject,
 	ParameterObject,
 	ProviderInitOptions,
@@ -1126,7 +1127,8 @@ export class Generator {
 		parameters: ParameterObject[],
 		requestBody: MediaTypeObject | undefined,
 		response: MediaTypeObject | undefined,
-		adapter: Adapter
+		adapter: Adapter,
+		errorMode?: ErrorMode
 	): Block {
 		const shouldParseResponseToJSON = 'application/json' === response?.type;
 
@@ -1238,7 +1240,8 @@ export class Generator {
 				adapter,
 				bodyKind,
 				bodyContentType,
-				shouldParseResponseToJSON
+				shouldParseResponseToJSON,
+				errorMode
 			),
 		]);
 	}
@@ -1363,7 +1366,8 @@ export class Generator {
 							parameters,
 							req,
 							responses[0],
-							adaptor
+							adaptor,
+							options.errorMode
 						)
 					);
 
@@ -1402,9 +1406,12 @@ export class Generator {
 		initOptions: ProviderInitOptions,
 		adaptor: Adapter
 	) {
-		const { importClientSource } = initOptions;
+		const { importClientSource, errorMode } = initOptions;
 		const statements = Generator.schemaToStatemets(schema, adaptor, {
 			baseURL: initOptions.baseURL ?? '',
+			// Config files are untyped; ignore unknown modes.
+			errorMode:
+				errorMode === 'throw' || errorMode === 'result' ? errorMode : undefined,
 		});
 		let code = Generator.toCode(statements);
 
