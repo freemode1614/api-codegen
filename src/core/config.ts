@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 
-import type { ErrorMode, FetchDocRequestInit } from './interface.js';
+import type { ErrorMode, FetchDocRequestInit, SplitBy } from './interface.js';
 import { Adaptors } from './interface.js';
 
 /**
@@ -33,6 +33,8 @@ export interface ApicodegenConfig {
 	requestOptions?: FetchDocRequestInit;
 	/** Non-2xx handling for generated clients (throw|result; default: as-is) */
 	errorMode?: ErrorMode;
+	/** Split output into one file per tag (default: single file) */
+	splitBy?: SplitBy;
 }
 
 /**
@@ -76,6 +78,7 @@ const ENV_MAPPINGS: Record<string, keyof ApicodegenConfig> = {
 	APICODEGEN_WATCH: 'watch',
 	APICODEGEN_TYPE_CHECK: 'typeCheck',
 	APICODEGEN_ERROR_MODE: 'errorMode',
+	APICODEGEN_SPLIT_BY: 'splitBy',
 };
 
 /**
@@ -105,6 +108,12 @@ function loadFromEnv(): Partial<ApicodegenConfig> {
 						config.errorMode = value;
 					}
 					// else: silently ignore invalid error mode.
+					break;
+				case 'splitBy':
+					if (value === 'tag') {
+						config.splitBy = value;
+					}
+					// else: silently ignore invalid split mode.
 					break;
 				default:
 					config[configKey] = value;
@@ -310,6 +319,7 @@ export function configToCLIOptions(
 	if (config.output) options.output = config.output;
 	if (config.adaptor) options.adaptor = config.adaptor;
 	if (config.errorMode) options.errorMode = config.errorMode;
+	if (config.splitBy) options.splitBy = config.splitBy;
 	if (config.baseURL) options.baseURL = config.baseURL;
 	if (config.verbose) options.verbose = config.verbose;
 	if (config.watch) options.watch = config.watch;
@@ -332,5 +342,6 @@ export function toProviderOptions(config: ResolvedConfig) {
 		verbose: config.verbose,
 		requestOptions: config.requestOptions,
 		errorMode: config.errorMode,
+		splitBy: config.splitBy,
 	};
 }

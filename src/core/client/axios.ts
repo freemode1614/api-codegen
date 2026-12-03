@@ -18,6 +18,9 @@ import {
 	authHeaderEntries,
 	type BodyKind,
 	cookieHeaderExpression,
+	optionalAccess,
+	type RequestControl,
+	withRequestHeaders,
 } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { Generator } from '../generator/index.js';
@@ -73,7 +76,8 @@ export class AxiosAdapter extends Adapter {
 		bodyContentType: string | undefined,
 		_shouldUseJSONResponse: boolean,
 		errorMode?: ErrorMode,
-		auth?: AuthArgument
+		auth?: AuthArgument,
+		requestControl?: RequestControl
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -131,11 +135,25 @@ export class AxiosAdapter extends Adapter {
 				),
 			];
 
-			if (headerEntries.length > 0) {
+			if (headerEntries.length > 0 || requestControl) {
 				properties.push(
 					t.createPropertyAssignment(
 						t.createIdentifier(adapter.headersFieldName),
-						t.createObjectLiteralExpression(headerEntries)
+						t.createObjectLiteralExpression(
+							withRequestHeaders(headerEntries, requestControl)
+						)
+					)
+				);
+			}
+			if (requestControl) {
+				properties.push(
+					t.createPropertyAssignment(
+						t.createIdentifier('signal'),
+						optionalAccess(requestControl, 'signal')
+					),
+					t.createPropertyAssignment(
+						t.createIdentifier('timeout'),
+						optionalAccess(requestControl, 'timeout')
 					)
 				);
 			}

@@ -144,7 +144,8 @@ describe('external $refs', () => {
 		expect(code).toContain('export type Tag =');
 		expect(code).toContain('export type Whole =');
 		expect(code).toContain('export type Node =');
-		expect(code).toMatch(/getPetUsingGet\(\{ petId \}: \{ petId: string \}\)/);
+		expect(code).toContain('getPetUsingGet(');
+		expect(code).toContain('petId: string');
 		expect(code).toContain('label?: string');
 		expect(code).toContain('friend?: Node');
 	});

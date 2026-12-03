@@ -175,6 +175,8 @@ export type OperationObject = {
 	responses: MediaTypeObject[];
 	/** Every declared status code, including error responses. */
 	responseTypes?: ResponsesObject;
+	/** OpenAPI tags (first tag selects the output file in split mode). */
+	tags?: string[];
 	/** Effective security requirements (operation-level, else document-level). */
 	security?: SecurityRequirementObject[];
 	deprecated?: boolean;
@@ -216,6 +218,9 @@ export enum Adaptors {
  */
 export type ErrorMode = 'throw' | 'result';
 
+/** Output layout: one file for everything, or one file per OpenAPI tag. */
+export type SplitBy = 'tag';
+
 export type ProviderInitOptions = {
 	docURL: string;
 	output: string;
@@ -226,6 +231,8 @@ export type ProviderInitOptions = {
 	adaptor?: keyof typeof Adaptors;
 	/** How generated clients handle non-2xx responses (default: leave as-is). */
 	errorMode?: ErrorMode;
+	/** Split output into one file per tag (default: single file). */
+	splitBy?: SplitBy;
 };
 
 export interface ProviderInitResult {

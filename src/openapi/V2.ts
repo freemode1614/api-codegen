@@ -433,6 +433,7 @@ export class V2 {
 							.filter(Boolean),
 						responses: responseTypes[successCode] ?? [],
 						responseTypes,
+						tags: methodObject.tags,
 						security: methodObject.security ?? security,
 						requestBody:
 							inBody.length > 0

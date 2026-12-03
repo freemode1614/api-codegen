@@ -19,6 +19,9 @@ import {
 	addSyntheticLeadingComment,
 	createPrinter,
 	EmitHint,
+	isEnumDeclaration,
+	isInterfaceDeclaration,
+	isTypeAliasDeclaration,
 	NodeFlags,
 	ScriptTarget,
 	SyntaxKind,
@@ -29,6 +32,7 @@ import type {
 	AuthArgument,
 	AuthInjection,
 	BodyKind,
+	RequestControl,
 } from '../base/Adaptor.js';
 import { authAccess } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
@@ -39,6 +43,7 @@ import type {
 	ErrorMode,
 	MediaTypeObject,
 	ParameterObject,
+	PathsObject,
 	ProviderInitOptions,
 	ProviderInitResult,
 	ResponsesObject,
@@ -1204,7 +1209,8 @@ export class Generator {
 		response: MediaTypeObject | undefined,
 		adapter: Adapter,
 		errorMode?: ErrorMode,
-		auth?: AuthArgument
+		auth?: AuthArgument,
+		requestControl?: RequestControl
 	): Block {
 		const shouldParseResponseToJSON = 'application/json' === response?.type;
 
@@ -1318,7 +1324,8 @@ export class Generator {
 				bodyContentType,
 				shouldParseResponseToJSON,
 				errorMode,
-				auth
+				auth,
+				requestControl
 			),
 		]);
 	}
@@ -1414,6 +1421,34 @@ export class Generator {
 		]);
 	}
 
+	/** `{ signal?: AbortSignal; headers?: Record<string, string>; timeout?: number }` */
+	private static requestOptionsTypeNode(): TypeNode {
+		const stringType = t.createKeywordTypeNode(SyntaxKind.StringKeyword);
+		return t.createTypeLiteralNode([
+			t.createPropertySignature(
+				undefined,
+				t.createIdentifier('signal'),
+				t.createToken(SyntaxKind.QuestionToken),
+				t.createTypeReferenceNode(t.createIdentifier('AbortSignal'))
+			),
+			t.createPropertySignature(
+				undefined,
+				t.createIdentifier('headers'),
+				t.createToken(SyntaxKind.QuestionToken),
+				t.createTypeReferenceNode(t.createIdentifier('Record'), [
+					stringType,
+					stringType,
+				])
+			),
+			t.createPropertySignature(
+				undefined,
+				t.createIdentifier('timeout'),
+				t.createToken(SyntaxKind.QuestionToken),
+				t.createKeywordTypeNode(SyntaxKind.NumberKeyword)
+			),
+		]);
+	}
+
 	static schemaToStatemets(
 		parsedDoc: ProviderInitResult,
 		adaptor: Adapter,
@@ -1464,6 +1499,7 @@ export class Generator {
 		// repeated runs / dry-runs don't leak state across generations.
 		const reserveUnique = createUniqueNameResolver();
 		let authTypeName: string | undefined;
+		let requestOptionsTypeName: string | undefined;
 
 		for (const uri in apis) {
 			const operations = apis[uri];
@@ -1530,11 +1566,49 @@ export class Generator {
 					);
 				}
 
+				const optionsTypeName =
+					requestOptionsTypeName ??
+					(() => {
+						let candidate = 'RequestOptions';
+						while (
+							Object.keys(schemas).some(
+								(key) => Base.upperCamelCase(key) === candidate
+							) ||
+							enumNames.includes(candidate)
+						) {
+							candidate += '2';
+						}
+						return candidate;
+					})();
+				if (!requestOptionsTypeName) {
+					requestOptionsTypeName = optionsTypeName;
+					statements.push(
+						t.createTypeAliasDeclaration(
+							[t.createModifier(SyntaxKind.ExportKeyword)],
+							t.createIdentifier(optionsTypeName),
+							undefined,
+							Generator.requestOptionsTypeNode()
+						)
+					);
+				}
+
+				const taken = new Set(
+					parameters.map((p) => Base.camelCase(Base.normalize(p.name)))
+				);
+				taken.add('req');
+				if (authArgument) taken.add(authArgument.name);
+				let requestControlName = 'options';
+				let requestControlSuffix = 2;
+				while (taken.has(requestControlName)) {
+					requestControlName = `options${requestControlSuffix}`;
+					requestControlSuffix++;
+				}
+				const requestControl: RequestControl = { name: requestControlName };
+
 				// Add a default request, with no schema.
 				if (requestBody.length === 0) {
 					requestBody.push({ type: MediaTypes.JSON });
 				}
-
 				const { responseTypes } = operation;
 				const responseCodes = Object.keys(responseTypes ?? {});
 				if (
@@ -1588,6 +1662,13 @@ export class Generator {
 										),
 									]
 								: []),
+							t.createParameterDeclaration(
+								undefined,
+								undefined,
+								t.createIdentifier(requestControl.name),
+								t.createToken(SyntaxKind.QuestionToken),
+								t.createTypeReferenceNode(t.createIdentifier(optionsTypeName))
+							),
 						].filter(Boolean) as ParameterDeclaration[],
 						undefined,
 						Generator.bodyBlock(
@@ -1598,7 +1679,8 @@ export class Generator {
 							responses[0],
 							adaptor,
 							options.errorMode,
-							authArgument
+							authArgument,
+							requestControl
 						)
 					);
 
@@ -1627,6 +1709,12 @@ export class Generator {
 										},
 									]
 								: []),
+							{
+								tag: 'param',
+								paramName: requestControl.name,
+								type: optionsTypeName,
+								comment: 'Optional abort signal, extra headers and timeout',
+							},
 						].filter(Boolean) as CommentObject[]
 					);
 					statements.push(statement);
@@ -1641,6 +1729,127 @@ export class Generator {
 		return await format(code, {
 			parser: 'typescript',
 		});
+	}
+
+	/**
+	 * Splits generated code into `types.ts`, one file per tag, and `index.ts`.
+	 * Shared type declarations live in `types.ts`; tag files import them and
+	 * export only their functions.
+	 */
+	static async genCodeMulti(
+		schema: ProviderInitResult,
+		initOptions: ProviderInitOptions,
+		adaptor: Adapter
+	): Promise<{ code: string; files: Record<string, string> }> {
+		const genOptions = {
+			baseURL: initOptions.baseURL ?? '',
+			errorMode:
+				initOptions.errorMode === 'throw' || initOptions.errorMode === 'result'
+					? initOptions.errorMode
+					: undefined,
+		};
+
+		const isTypeDeclaration = (statement: Statement) =>
+			isEnumDeclaration(statement) ||
+			isTypeAliasDeclaration(statement) ||
+			isInterfaceDeclaration(statement);
+
+		const allStatements = Generator.schemaToStatemets(
+			schema,
+			adaptor,
+			genOptions
+		);
+		const typeStatements = allStatements.filter(isTypeDeclaration);
+		const typeNames = typeStatements
+			.map((statement) =>
+				isEnumDeclaration(statement) ||
+				isTypeAliasDeclaration(statement) ||
+				isInterfaceDeclaration(statement)
+					? statement.name.text
+					: undefined
+			)
+			.filter((name): name is string => Boolean(name));
+
+		const groups = new Map<string, PathsObject>();
+		for (const [uri, operations] of Object.entries(schema.apis)) {
+			for (const operation of operations) {
+				const tag = operation.tags?.[0] ?? 'default';
+				const apis = groups.get(tag) ?? {};
+				apis[uri] ??= [];
+				apis[uri].push(operation);
+				groups.set(tag, apis);
+			}
+		}
+
+		const files: Record<string, string> = {};
+		const used = new Set(['index', 'types']);
+		files['types.ts'] = await Generator.prettier(
+			Generator.toCode(typeStatements)
+		);
+
+		const exportLines = ["export * from './types.js';"];
+		for (const [tag, apis] of groups) {
+			const tagStatements = Generator.schemaToStatemets(
+				{ ...schema, apis },
+				adaptor,
+				genOptions
+			).filter((statement) => !isTypeDeclaration(statement));
+
+			const nodes: Statement[] = [];
+			if (typeNames.length > 0) {
+				nodes.push(
+					t.createImportDeclaration(
+						undefined,
+						t.createImportClause(
+							true,
+							undefined,
+							t.createNamedImports(
+								typeNames.map((name) =>
+									t.createImportSpecifier(
+										false,
+										undefined,
+										t.createIdentifier(name)
+									)
+								)
+							)
+						),
+						t.createStringLiteral('./types.js')
+					)
+				);
+			}
+			nodes.push(...tagStatements);
+
+			let code = Generator.toCode(nodes);
+			if (initOptions.importClientSource) {
+				code = initOptions.importClientSource + '\n\n' + code;
+			}
+
+			const fileName = Generator.uniqueFileName(tag, used);
+			files[`${fileName}.ts`] = await Generator.prettier(code);
+			exportLines.push(`export * from './${fileName}.js';`);
+		}
+
+		const index = await Generator.prettier(exportLines.join('\n'));
+		files['index.ts'] = index;
+		return { code: index, files };
+	}
+
+	/** Lower-case file stem that cannot collide with reserved or earlier names. */
+	private static uniqueFileName(tag: string, used: Set<string>): string {
+		const base =
+			tag
+				.trim()
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-+|-+$/g, '') || 'default';
+		let name = base;
+		let suffix = 2;
+		while (used.has(name)) {
+			name = `${base}-${suffix}`;
+			suffix++;
+		}
+		used.add(name);
+		return name;
 	}
 
 	static async genCode(

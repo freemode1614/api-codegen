@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createScopedLogger } from '@moccona/logger';
 import type { OpenAPI, OpenAPIV2, OpenAPIV3, OpenAPIV3_1 } from 'openapi-types';
 import type {
@@ -82,6 +83,8 @@ function getAdaptor(type: keyof typeof Adaptors): Adapter {
 
 export interface CodeGenResult {
 	code: string;
+	/** Additional files when `splitBy` is enabled (name → content). */
+	files?: Record<string, string>;
 	stats: {
 		endpoints: number;
 		schemas: number;
@@ -142,22 +145,31 @@ export async function codeGen(
 	} = provider;
 
 	const adaptor = getAdaptor(initOptions.adaptor ?? ads.fetch);
-	const code = await Generator.genCode(
-		{
-			enums,
-			schemas,
-			parameters,
-			responses,
-			requestBodies,
-			securitySchemes,
-			apis,
-		},
-		initOptions,
-		adaptor
-	);
+	const parsed: ProviderInitResult = {
+		enums,
+		schemas,
+		parameters,
+		responses,
+		requestBodies,
+		securitySchemes,
+		apis,
+	};
+
+	const multi =
+		initOptions.splitBy === 'tag'
+			? await Generator.genCodeMulti(parsed, initOptions, adaptor)
+			: undefined;
+	const code =
+		multi?.code ?? (await Generator.genCode(parsed, initOptions, adaptor));
 
 	if (initOptions.output) {
-		await Generator.write(code, initOptions.output);
+		if (multi) {
+			for (const [name, content] of Object.entries(multi.files)) {
+				await Generator.write(content, join(initOptions.output, name));
+			}
+		} else {
+			await Generator.write(code, initOptions.output);
+		}
 	}
 
 	const duration = Date.now() - startTime;
@@ -166,6 +178,7 @@ export async function codeGen(
 
 	return {
 		code,
+		...(multi ? { files: multi.files } : {}),
 		stats: {
 			endpoints,
 			schemas: schemasCount,

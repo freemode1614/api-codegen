@@ -476,6 +476,7 @@ export class V3_1 {
 							.filter((p): p is ParameterObject => p !== undefined),
 						responses: responseTypes[successCode] ?? [],
 						responseTypes,
+						tags: methodObject.tags,
 						security: methodObject.security ?? security,
 						requestBody: baseRequestBody,
 					});

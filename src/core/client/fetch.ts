@@ -13,6 +13,9 @@ import {
 	authHeaderEntries,
 	type BodyKind,
 	cookieHeaderExpression,
+	fetchSignalExpression,
+	type RequestControl,
+	withRequestHeaders,
 } from '../base/Adaptor.js';
 import { Base } from '../base/Base.js';
 import { Generator } from '../generator/index.js';
@@ -57,7 +60,8 @@ export class FetchAdapter extends Adapter {
 		bodyContentType: string | undefined,
 		shouldUseJSONResponse: boolean,
 		errorMode?: ErrorMode,
-		auth?: AuthArgument
+		auth?: AuthArgument,
+		requestControl?: RequestControl
 	): Statement[] {
 		const statements: Statement[] = [];
 
@@ -120,11 +124,21 @@ export class FetchAdapter extends Adapter {
 				),
 			];
 
-			if (headerEntries.length > 0) {
+			if (headerEntries.length > 0 || requestControl) {
 				properties.push(
 					t.createPropertyAssignment(
 						t.createIdentifier(adapter.headersFieldName),
-						t.createObjectLiteralExpression(headerEntries)
+						t.createObjectLiteralExpression(
+							withRequestHeaders(headerEntries, requestControl)
+						)
+					)
+				);
+			}
+			if (requestControl) {
+				properties.push(
+					t.createPropertyAssignment(
+						t.createIdentifier('signal'),
+						fetchSignalExpression(requestControl)
 					)
 				);
 			}
