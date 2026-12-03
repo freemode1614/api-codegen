@@ -105,7 +105,10 @@ cli
 	.argument('[spec]', 'URL or path to OpenAPI documentation')
 	.option('-s, --spec <path>', 'OpenAPI spec file path or URL')
 	.option('-o, --output <path>', 'Output file path')
-	.option('-a, --adaptor <type>', 'HTTP client adaptor (fetch|axios)', 'fetch')
+	.option(
+		'-a, --adaptor <type>',
+		'HTTP client adaptor (fetch|axios, default: fetch)'
+	)
 	.option('-b, --baseURL <url>', 'Base URL for API endpoints')
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
@@ -114,7 +117,7 @@ cli
 	.action(async (specArg: string | undefined, options: CLIOptions) => {
 		logger.banner(version);
 
-		if (!specArg && !options.spec) {
+		if (!specArg && !options.spec && !options.config) {
 			logger.info('Usage: apicodegen [options] [spec]');
 			logger.info("Run 'apicodegen --help' for full options.");
 			return;
@@ -129,7 +132,6 @@ cli
 		if (options.watch) cliOptions.watch = options.watch;
 		if (options.importClientSource)
 			cliOptions.importClientSource = options.importClientSource;
-		if (options.config) cliOptions.configFile = options.config;
 
 		if (specArg) {
 			cliOptions.spec = specArg;
@@ -138,6 +140,7 @@ cli
 		try {
 			const config = await loadConfig({
 				cwd: process.cwd(),
+				configFile: options.config,
 				cliOptions,
 			});
 
