@@ -5,7 +5,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 [![npm version](https://badge.fury.io/js/@moccona%2Fapicodegen.svg)](https://www.npmjs.com/package/@moccona/apicodegen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-blue.svg)](https://nodejs.org)
-[![Test](https://img.shields.io/badge/tests-417%20passed-green)](https://github.com/freemode1614/api-codegen)
+[![Test](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/freemode1614/api-codegen)
 [![Build](https://img.shields.io/badge/build-tsdown-blue)](https://github.com/freemode1614/api-codegen)
 
 ---

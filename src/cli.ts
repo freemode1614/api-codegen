@@ -117,7 +117,7 @@ cli
 	.action(async (specArg: string | undefined, options: CLIOptions) => {
 		logger.banner(version);
 
-		if (!specArg && !options.spec) {
+		if (!specArg && !options.spec && !options.config) {
 			logger.info('Usage: apicodegen [options] [spec]');
 			logger.info("Run 'apicodegen --help' for full options.");
 			return;
@@ -132,7 +132,6 @@ cli
 		if (options.watch) cliOptions.watch = options.watch;
 		if (options.importClientSource)
 			cliOptions.importClientSource = options.importClientSource;
-		if (options.config) cliOptions.configFile = options.config;
 
 		if (specArg) {
 			cliOptions.spec = specArg;
@@ -141,6 +140,7 @@ cli
 		try {
 			const config = await loadConfig({
 				cwd: process.cwd(),
+				configFile: options.config,
 				cliOptions,
 			});
 

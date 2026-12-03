@@ -117,12 +117,6 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 		// Validate spec exists
 		await validateSpecPath(config.spec);
 
-		// Ensure output directory exists
-		if (config.output) {
-			const outputDir = path.dirname(config.output);
-			await fs.ensureDir(outputDir);
-		}
-
 		// Convert to provider options and resolve docURL.
 		// Pass absolute paths / file:// URLs through unchanged so the
 		// generator's `Base.resolveSpecURL` can pick the file transport.

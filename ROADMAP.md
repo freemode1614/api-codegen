@@ -1,6 +1,6 @@
 # Roadmap
 
-> 状态快照：`v0.1.2`（2026-12）· 417 个测试通过 · 覆盖率 91.9% statements / 86.5% branches · Node ≥ 24
+> 状态快照：`v0.1.2`（2026-12）· 全部测试通过 · 覆盖率 91.9% statements / 86.5% branches · Node ≥ 24
 >
 > 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
 
@@ -26,7 +26,7 @@
 - OpenAPI 2.0 / 3.0 / 3.1 的基本 schema、`$ref`、`allOf` / `oneOf` / `anyOf`、枚举。
 - `fetch` / `axios` 两套 adaptor，JSON、multipart、urlencoded、SSE。
 - 本地文件与远程 JSON spec、Vite 插件缓存、统一错误模型。
-- 417 个测试 + CI 的 lint / typecheck / test / build 四道门。
+- 全部测试通过 + CI 的 lint / typecheck / test / build 四道门。
 
 但 README 的能力声明领先于实现，且有几处会静默出错：
 

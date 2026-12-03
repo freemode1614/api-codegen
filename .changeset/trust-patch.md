@@ -11,5 +11,7 @@ Trust patch:
   logging to `console.error` and continuing.
 - The CLI no longer overrides a config-file `adaptor` with the default
   `fetch` value when `--adaptor` is omitted.
+- `--config <path>` is honoured again; it was previously parsed but never
+  passed to the config loader.
 - README claims now match the implementation for YAML, cookie parameters,
   OpenAPI 3.1 coverage, and the test badge.
