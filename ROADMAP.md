@@ -1,6 +1,6 @@
 # Roadmap
 
-> 状态快照：`v0.4.0` / v1.0 已完成（2026-12）· 全部测试通过 · Node ≥ 24
+> 状态快照：`v0.4.0` / v1.0 收尾中（2026-12）· 全部测试通过 · Node ≥ 24
 >
 > 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
 
@@ -106,9 +106,9 @@
 
 **完成标准**：Vite dev 下修改 spec 无需重启；若落地插件能力，需要文档、示例和至少一个第三方 adaptor 的端到端测试。
 
-### v1.0.0 — 稳定契约与生产化能力（已完成 2026-12）
+### v1.0.0 — 稳定契约与生产化能力（收尾中 2026-12）
 
-**状态：已完成（2026-12）。** 稳定契约与下方新增能力均已实现，各有测试、文档和 changeset；版本发布时统一升为 1.0.0。
+**状态：收尾中（2026-12）。** 稳定契约与下方七项新增能力均已实现，各有测试、文档和 changeset；剩余发布前补充项见本节末尾。
 
 **契约基础（已完成）**
 
@@ -134,15 +134,36 @@
 
 7. **请求 / 响应类型分离**（已完成 2026-12）：按 `readOnly` / `writeOnly` 生成 `XxxInput` / `XxxOutput` 类型：请求类型去掉 `readOnly` 属性，响应类型去掉 `writeOnly` 属性，并沿嵌套 `$ref` 传播；原始导出名保留，名称冲突时不生成变体。完成标准：含读写属性的 fixture 生成可编译且类型正确，现有公开面快照仅在预期处更新。
 
+**竞品差距与发布前补充（2026-12 对比 hey-api / orval / swagger-typescript-api / kubb）**
+
+同类工具的差距集中在生态宽度，而非单文件客户端的正确性：框架 hooks（TanStack / SWR / Vue Query）、schema 校验（Zod / Valibot）、MSW mock、插件系统。这些进入 v1.1，不阻塞 1.0。1.0 只补两项直接影响采用与发布的缺口：
+
+8. **Node 版本门槛降到 ≥ 22.18**（未开始）：`AbortSignal.any` 与原生类型剥离在 22.18 均可用；下调 `engines`，CI 增加 Node 22 矩阵并保留 24 为主版本。完成标准：Node 22.18 与 24 上 `lint / typecheck / test / build` 全绿，README 与 `docs/STABILITY.md` 同步。
+
+9. **正式发布 1.0.0**（未开始）：消费现有 changeset，生成 1.0.0 release notes，发布 npm 与 GitHub Release；README 首页改为「最小、最快、零配置 + 原生 Vite 插件 + CI 友好」，并新增 `docs/comparison.md` 记录与同类工具的取舍。README / docs 补一份 `--check` 的 GitHub Actions 片段（不新增独立 Action 包）。完成标准：npm 上 1.0.0 可安装，`npx` 跑通快速开始，`--check` 示例可直接复制使用。
+
 **完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
+
+### v1.1.0 — 生态对齐（规划，不阻塞 1.0）
+
+按竞品使用频率排序；每项独立 PR，生成代码保持零运行时依赖（schema / mock 仅在显式开启时输出）。
+
+- **Zod / Valibot schema 输出**（未开始）：显式开关（`--schemas zod`）为请求体与响应生成校验器，复用现有类型命名。完成标准：默认关闭，开启后 Petstore 3.1 fixture 通过运行时校验，关闭时输出逐字节不变。
+- **MSW mock**（未开始）：按 operation 生成 handler（`--mock msw`）。完成标准：生成 mock 能被 MSW 启动，未匹配请求走 passthrough。
+- **查询框架集成**（未开始）：先做 TanStack Query，`--client react-query` 生成 hook，底层复用现有 fetch / axios 客户端与 `errorMode` 错误契约。完成标准：hook 类型检查通过，错误分支有测试。
+- **插件 API 最小切片**（未开始）：只开放 `fetchSpec` + `writeFile` 两个钩子，替代 PR #41 的整体方案。完成标准：一个第三方示例 adaptor 接入，公开面快照更新。
+- **输出拆分增强**（未开始）：在 `splitBy: tag` 之外支持按 path 前缀拆分，复用 `filterApis` 的前缀匹配。完成标准：两种拆分生成的文件可互相 import 且通过 `tsc --noEmit`。
+
+**完成标准**：各能力有独立 changeset、文档与测试；不改变默认输出。
 
 ---
 
-## 需要拍板的三个问题
+## 需要拍板的四个问题
 
 1. **插件 API 何时重启？** PR #41 已关闭且分支删除。建议等 v0.2 / v0.3 的 spec 保真与客户端质量完成后再评估，只做最小切片。
 2. **YAML 依赖换正确性，是否接受？** 建议接受；`yaml` 只影响生成器本身，不影响生成代码的零依赖承诺。
 3. **响应类型要不要破坏性调整？** 已决定：采用附加式 `XxxResponses` 类型映射，函数返回值保持 2xx，不破坏现有调用方；判别联合留到 v0.3 的错误契约再评估。
+4. **发布前是否下调 Node 门槛？** 建议接受 `>= 22.18`：这是采用率的主要瓶颈（竞品普遍 18/20/22），且只影响生成器本身，不改变生成代码。
 
 ## 跟踪方式
 
