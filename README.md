@@ -103,6 +103,7 @@ pnpm add -D @moccona/apicodegen
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
+| `--check` | | Exit non-zero if output is out of date; never writes | `false` |
 | `--typecheck` | | Type-check the generated output | `false` |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
@@ -126,6 +127,9 @@ apicodegen ./openapi.json --split-by tag -o ./src/api
 
 # Type-check the generated client
 apicodegen ./openapi.json -o ./src/api.ts --typecheck
+
+# CI: fail when the committed client is out of date
+apicodegen ./openapi.json -o ./src/api.ts --check
 ```
 
 ### Config file
