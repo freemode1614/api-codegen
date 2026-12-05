@@ -124,7 +124,7 @@
 
 2. **表单体正确性**（已完成 2026-12）：修复「只有文本字段的 `multipart/form-data` 不发送 body」；`application/x-www-form-urlencoded` 的数组按 `form` 风格展开为重复键，对象按 JSON 序列化，布尔值输出 `true` / `false`。完成标准：生成代码包含 `FormData` / `URLSearchParams` 构造，fixture 通过 `tsc --noEmit`。
 
-3. **`deepObject` 查询参数**：支持 `style: deepObject` 的嵌套对象（含一层以上嵌套），输出 `?filter[a]=1&filter[b]=2`。完成标准：数组/对象嵌套组合有 fixture，生成结果类型检查通过。
+3. **`deepObject` 查询参数**（已完成 2026-12）：支持 `style: deepObject` 的嵌套对象（任意深度），输出 `?filter[a]=1&filter[b][c]=2`。完成标准：数组/对象嵌套组合有 fixture，生成结果类型检查通过。
 
 4. **`--check` 漂移检查**：生成到内存并与磁盘现有输出比较；缺失或内容不一致时打印差异摘要并非零退出，且不写文件。`splitBy: tag` 时比较目录内所有文件。完成标准：同步、过期、缺失三种情况有测试，可用于 CI。
 
