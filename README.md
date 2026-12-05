@@ -100,7 +100,7 @@ pnpm add -D @moccona/apicodegen
 | `--spec` | `-s` | OpenAPI spec file path or URL | Required |
 | `--adaptor` | `-a` | HTTP client (`fetch` or `axios`) | `fetch` |
 | `--importClientSource` | | Import line prepended to the output; required when `--adaptor axios` | none |
-| `--baseURL` | `-b` | API base URL (default: the spec's first server) | - |
+| `--baseURL` | `-b` | API base URL; `""` disables server-URL inference (default: the spec's first server) | - |
 | `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
 | `--include-tags` | | Only generate operations with these comma-separated tags | all |
@@ -426,9 +426,10 @@ apicodegen ./openapi.json -a axios \
   -o ./src/api.ts
 ```
 
-The CLI otherwise uses the spec's `servers[0].url` as the base, so use a config
-file when you want relative paths and an instance-owned `baseURL`. An absolute
-`servers[0].url` (or an explicit `baseURL`) overrides the instance `baseURL`.
+The CLI otherwise uses the spec's `servers[0].url` as the base. Pass
+`--baseURL ""` (or `baseURL: ''` in a config file) to keep paths relative and
+let the instance own the origin; an absolute server URL or explicit base
+overrides the instance `baseURL`.
 
 The imported value must satisfy the adaptor's contract:
 
