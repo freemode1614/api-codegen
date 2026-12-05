@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createCommand } from 'commander';
 import fs from 'fs-extra';
 import * as packageJson from '../package.json' with { type: 'json' };
+import { type CliFlags, toCliOverrides } from './cli/options.js';
 import {
 	mergeRequestOptions,
 	parseRequestOptions,
@@ -17,28 +18,6 @@ import { codeGen } from './openapi/index.js';
 const version = packageJson.default.version;
 
 import { logger } from './cli/logger.js';
-
-interface CLIOptions {
-	spec?: string;
-	output?: string;
-	adaptor?: 'fetch' | 'axios';
-	errorMode?: 'throw' | 'result';
-	splitBy?: 'tag';
-	baseURL?: string;
-	importClientSource?: string;
-	watch?: boolean;
-	typeCheck?: boolean;
-	check?: boolean;
-	includeTags?: string;
-	excludeTags?: string;
-	includePaths?: string;
-	excludePaths?: string;
-	header?: string[];
-	timeout?: string;
-	insecure?: boolean;
-	verbose?: boolean;
-	config?: string;
-}
 
 async function watchAndGenerate(
 	options: Parameters<typeof codeGen>[0],
@@ -130,15 +109,6 @@ function isRemoteURL(url: string): boolean {
 	return url.startsWith('http://') || url.startsWith('https://');
 }
 
-/** Split a comma-separated CLI value; empty values mean "no filter". */
-function toList(value?: string): string[] | undefined {
-	const items = value
-		?.split(',')
-		.map((item) => item.trim())
-		.filter(Boolean);
-	return items?.length ? items : undefined;
-}
-
 const cli = createCommand('apicodegen');
 
 cli
@@ -185,7 +155,7 @@ cli
 		'--importClientSource <source>',
 		'Import line prepended to the output (required for the axios adaptor)'
 	)
-	.action(async (specArg: string | undefined, options: CLIOptions) => {
+	.action(async (specArg: string | undefined, options: CliFlags) => {
 		logger.banner(version);
 
 		if (!specArg && !options.spec && !options.config) {
@@ -194,27 +164,7 @@ cli
 			return;
 		}
 
-		const cliOptions: Record<string, unknown> = {};
-		if (options.spec) cliOptions.spec = options.spec;
-		if (options.output) cliOptions.output = options.output;
-		if (options.adaptor) cliOptions.adaptor = options.adaptor;
-		if (options.errorMode) cliOptions.errorMode = options.errorMode;
-		if (options.splitBy) cliOptions.splitBy = options.splitBy;
-		const includeTags = toList(options.includeTags);
-		if (includeTags) cliOptions.includeTags = includeTags;
-		const excludeTags = toList(options.excludeTags);
-		if (excludeTags) cliOptions.excludeTags = excludeTags;
-		const includePaths = toList(options.includePaths);
-		if (includePaths) cliOptions.includePaths = includePaths;
-		const excludePaths = toList(options.excludePaths);
-		if (excludePaths) cliOptions.excludePaths = excludePaths;
-		if (options.baseURL) cliOptions.baseURL = options.baseURL;
-		if (options.verbose) cliOptions.verbose = options.verbose;
-		if (options.watch) cliOptions.watch = options.watch;
-		if (options.typeCheck) cliOptions.typeCheck = options.typeCheck;
-		if (options.check) cliOptions.check = options.check;
-		if (options.importClientSource)
-			cliOptions.importClientSource = options.importClientSource;
+		const cliOptions = toCliOverrides(options);
 
 		if (specArg) {
 			cliOptions.spec = specArg;

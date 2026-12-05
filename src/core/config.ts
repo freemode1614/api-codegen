@@ -435,7 +435,7 @@ export function configToCLIOptions(
 	if (config.excludeTags) options.excludeTags = config.excludeTags;
 	if (config.includePaths) options.includePaths = config.includePaths;
 	if (config.excludePaths) options.excludePaths = config.excludePaths;
-	if (config.baseURL) options.baseURL = config.baseURL;
+	if (config.baseURL !== undefined) options.baseURL = config.baseURL;
 	if (config.verbose) options.verbose = config.verbose;
 	if (config.typeCheck) options.typeCheck = config.typeCheck;
 	if (config.watch) options.watch = config.watch;
