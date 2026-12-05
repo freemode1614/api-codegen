@@ -132,7 +132,7 @@
 
 6. **按 tag / path 过滤**（已完成 2026-12）：新增 `--include-tags` / `--exclude-tags` 与 `--include-paths` / `--exclude-paths`（逗号分隔，路径按前缀匹配）。同时支持配置文件字段 `includeTags` 等。完成标准：嵌套 tag、无 tag 操作、前缀重叠有测试；未配置时行为不变。
 
-7. **请求 / 响应类型分离**：按 `readOnly` / `writeOnly` 生成请求体与响应类型：请求类型去掉 `readOnly` 属性，响应类型去掉 `writeOnly` 属性。优先保证不破坏现有导出名，必要时用 `XxxInput` / `XxxOutput` 别名。完成标准：含读写属性的 fixture 生成可编译且类型正确，现有公开面快照仅在预期处更新。
+7. **请求 / 响应类型分离**（已完成 2026-12）：按 `readOnly` / `writeOnly` 生成 `XxxInput` / `XxxOutput` 类型：请求类型去掉 `readOnly` 属性，响应类型去掉 `writeOnly` 属性，并沿嵌套 `$ref` 传播；原始导出名保留，名称冲突时不生成变体。完成标准：含读写属性的 fixture 生成可编译且类型正确，现有公开面快照仅在预期处更新。
 
 **完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
 

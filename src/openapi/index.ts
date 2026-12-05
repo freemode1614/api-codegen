@@ -18,6 +18,7 @@ import {
 	Provider,
 } from '../core/index.js';
 import { filterApis } from './filter.js';
+import { splitReadWrite } from './read-write.js';
 import { V2 } from './V2.js';
 import { V3 } from './V3.js';
 import { V3_1 } from './V3_1.js';
@@ -174,14 +175,18 @@ export async function codeGen(
 	} = provider;
 
 	const adaptor = getAdaptor(initOptions.adaptor ?? ads.fetch);
-	const parsed: ProviderInitResult = {
+	const split = splitReadWrite({
 		enums,
 		schemas,
 		parameters,
 		responses,
 		requestBodies,
 		securitySchemes,
-		apis: filterApis(apis, options),
+		apis,
+	});
+	const parsed: ProviderInitResult = {
+		...split,
+		apis: filterApis(split.apis, options),
 	};
 
 	const multi =

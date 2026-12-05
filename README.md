@@ -231,6 +231,21 @@ await getPet({ petId: '1' }, { BearerAuth: 'token' }, { timeout: 5_000 });
   either one alone works.
 - For `axios`, `signal` and `timeout` map to the native axios config.
 
+### Request and response types
+
+Schemas that use `readOnly` / `writeOnly` get two extra exported aliases:
+
+```ts
+export type Pet = { id: number; name: string; secret?: string };
+export type PetInput = { name: string; secret?: string }; // no readOnly id
+export type PetOutput = { id: number; name: string };     // no writeOnly secret
+```
+
+Generated request bodies use the input shape (and the response cast uses the
+output shape), following nested `$ref`s. The original `Pet` type is unchanged.
+Variants are only created when the name is free; otherwise the original schema
+is used.
+
 ### Filtering operations
 
 Generate only part of a large spec with tag and path filters:
