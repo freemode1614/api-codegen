@@ -138,4 +138,53 @@ describe('multi-file output', () => {
 		expect(code).toContain('listPetsUsingGet');
 		expect(code).toContain('listOrdersUsingGet');
 	});
+
+	it('deduplicates tag file names and prepends client source', async () => {
+		const file = path.join(tmpRoot, 'spec-dup.json');
+		const dupSpec = {
+			...spec,
+			paths: {
+				'/a': {
+					get: {
+						operationId: 'a',
+						tags: ['My Tag'],
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+				'/b': {
+					get: {
+						operationId: 'b',
+						tags: ['my-tag'],
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+			},
+		};
+		await fs.writeFile(file, JSON.stringify(dupSpec));
+		const output = path.join(tmpRoot, 'api-dup');
+
+		await codeGen({
+			docURL: file,
+			output,
+			splitBy: 'tag',
+			importClientSource: '// client source',
+		});
+
+		const names = (await fs.readdir(output)).sort();
+		expect(names).toContain('my-tag.ts');
+		expect(names).toContain('my-tag-2.ts');
+		expect(await fs.readFile(path.join(output, 'my-tag.ts'), 'utf8')).toContain(
+			'// client source'
+		);
+	});
+
+	it('prepends client source for single-file output', async () => {
+		const file = path.join(tmpRoot, 'spec-single.json');
+		const output = path.join(tmpRoot, 'single.ts');
+		await fs.writeFile(file, JSON.stringify(spec));
+
+		await codeGen({ docURL: file, output, importClientSource: '// single' });
+
+		expect(await fs.readFile(output, 'utf8')).toContain('// single');
+	});
 });

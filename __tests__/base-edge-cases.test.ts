@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { Base } from '../src/core/base/Base.js';
 import { createUniqueNameResolver } from '../src/core/generator/naming.js';
 
@@ -18,8 +21,12 @@ describe('Base.normalize edge cases', () => {
 		expect(Base.normalize('a/b-c_d{e}f(g)h:i j`k,l*m<n>o$p#q.r')).toMatch(
 			/^[A-Za-z_]+$/
 		);
-		expect(Base.normalize('a/b-c_d{e}f(g)h:i j`k,l*m<n>o$p#q.r')).not.toContain('-');
-		expect(Base.normalize('a/b-c_d{e}f(g)h:i j`k,l*m<n>o$p#q.r')).not.toContain('/');
+		expect(Base.normalize('a/b-c_d{e}f(g)h:i j`k,l*m<n>o$p#q.r')).not.toContain(
+			'-'
+		);
+		expect(Base.normalize('a/b-c_d{e}f(g)h:i j`k,l*m<n>o$p#q.r')).not.toContain(
+			'/'
+		);
 	});
 
 	it('appends underscore for TypeScript reserved keyword', () => {
@@ -129,7 +136,9 @@ describe('Base.ref2name edge cases', () => {
 	};
 
 	it('returns "unknown" when ref resolves to nothing in doc', () => {
-		expect(Base.ref2name('#/components/schemas/Missing', minimalDoc)).toBe('unknown');
+		expect(Base.ref2name('#/components/schemas/Missing', minimalDoc)).toBe(
+			'unknown'
+		);
 	});
 
 	it('returns last segment when no doc provided', () => {
@@ -155,7 +164,9 @@ describe('Base.ref2name edge cases', () => {
 
 	it('follows one level of $ref indirection (returns lastPath of resolved object)', () => {
 		// Pet schema is $ref → PetDetail which is a plain object. Should resolve to "PetDetail".
-		expect(Base.ref2name('#/components/schemas/Pet', minimalDoc)).toBe('PetDetail');
+		expect(Base.ref2name('#/components/schemas/Pet', minimalDoc)).toBe(
+			'PetDetail'
+		);
 	});
 });
 
@@ -191,5 +202,44 @@ describe('createUniqueNameResolver edge cases', () => {
 		const b = createUniqueNameResolver();
 		expect(a('foo')).toBe('foo');
 		expect(b('foo')).toBe('foo'); // not foo2 — separate registry
+	});
+});
+
+describe('Base media type helpers', () => {
+	it('derives a suffix for an unmapped media type', () => {
+		expect(Base.mediaTypeToSuffix('application/vnd.api+json')).toBeTruthy();
+	});
+
+	it('returns no suffix for wildcard or empty media types', () => {
+		expect(Base.mediaTypeToSuffix('*/*')).toBe('');
+		expect(Base.mediaTypeToSuffix('')).toBe('');
+	});
+
+	it('finds a known media type and misses an unknown one', () => {
+		expect(Base.getMediaType('application/json; charset=utf-8')).toBe(
+			'application/json'
+		);
+		expect(Base.getMediaType('unknown/type')).toBeUndefined();
+	});
+});
+
+describe('Base abstract guard', () => {
+	it('cannot be constructed directly', () => {
+		expect(() => new (Base as unknown as { new (): unknown })()).toThrow(
+			'Cannot instantiate abstract class'
+		);
+	});
+});
+
+describe('Base.fetchDoc local errors', () => {
+	it('wraps non-ENOENT read failures', async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'apicodegen-basedoc-'));
+		try {
+			await expect(Base.fetchDoc(dir)).rejects.toThrow(
+				/Failed to read OpenAPI spec/
+			);
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
 	});
 });

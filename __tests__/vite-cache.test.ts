@@ -1,5 +1,5 @@
-import fs from 'fs-extra';
 import path from 'node:path';
+import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock heavy deps so tests are fast and deterministic
@@ -8,9 +8,10 @@ vi.mock('../src/openapi/index.js', () => ({
 	codeGen: vi.fn(),
 }));
 
-import { apiCodeGenPlugin } from '../src/vite-plugin/index.js';
 import { execaCommand } from 'execa';
 import { codeGen } from '../src/openapi/index.js';
+import { CodegenCache } from '../src/vite-plugin/cache.js';
+import { apiCodeGenPlugin } from '../src/vite-plugin/index.js';
 
 const mockedExeca = vi.mocked(execaCommand);
 const mockedCodeGen = vi.mocked(codeGen);
@@ -31,7 +32,11 @@ describe('vite plugin caching (#9)', () => {
 		await fs.rm(tmpRoot, { recursive: true, force: true });
 	});
 
-	async function setupSpecFile(): Promise<{ specPath: string; outputPath: string; cacheDir: string }> {
+	async function setupSpecFile(): Promise<{
+		specPath: string;
+		outputPath: string;
+		cacheDir: string;
+	}> {
 		const specPath = path.join(tmpRoot, 'spec.json');
 		await fs.writeFile(
 			specPath,
@@ -64,6 +69,7 @@ describe('vite plugin caching (#9)', () => {
 				typeCheck: false,
 				cache: true,
 				cacheDir,
+				verbose: true,
 			},
 		]);
 		const buildStart = (plugin as { buildStart: Function }).buildStart;
@@ -179,5 +185,74 @@ describe('vite plugin caching (#9)', () => {
 		await buildStart.call(context);
 
 		expect(mockedCodeGen).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('CodegenCache.lookup edge cases', () => {
+	const stats = { endpoints: 0, schemas: 0, duration: 0 };
+
+	async function writeEntry(
+		cacheDir: string,
+		optionsHash: string,
+		entry: Record<string, unknown>
+	) {
+		await fs.ensureDir(cacheDir);
+		await fs.writeFile(
+			path.join(cacheDir, `${optionsHash}.json`),
+			JSON.stringify({ optionsHash, ...stats, ...entry, stats })
+		);
+	}
+
+	it('misses on corrupt cache JSON', async () => {
+		const cacheDir = path.join(tmpRoot, 'corrupt');
+		await fs.ensureDir(cacheDir);
+		await fs.writeFile(path.join(cacheDir, 'abc.json'), '{not json');
+
+		expect(await new CodegenCache(cacheDir).lookup('abc', '/tmp/x')).toBeNull();
+	});
+
+	it('misses when the stored options hash differs', async () => {
+		const cacheDir = path.join(tmpRoot, 'mismatch');
+		await writeEntry(cacheDir, 'abc', { optionsHash: 'other' });
+
+		expect(await new CodegenCache(cacheDir).lookup('abc', '/tmp/x')).toBeNull();
+	});
+
+	it('misses when the spec file no longer exists', async () => {
+		const cacheDir = path.join(tmpRoot, 'missing-spec');
+		await writeEntry(cacheDir, 'abc', { specMtimeMs: 1 });
+
+		expect(
+			await new CodegenCache(cacheDir).lookup(
+				'abc',
+				path.join(tmpRoot, 'gone.json')
+			)
+		).toBeNull();
+	});
+
+	it('misses when the spec content hash changed', async () => {
+		const specPath = path.join(tmpRoot, 'spec-hash.json');
+		await fs.writeFile(specPath, '{"openapi":"3.0.0"}');
+		const st = await fs.stat(specPath);
+		const cacheDir = path.join(tmpRoot, 'content');
+		await writeEntry(cacheDir, 'abc', {
+			specMtimeMs: st.mtimeMs,
+			specContentHash: 'different',
+		});
+
+		expect(await new CodegenCache(cacheDir).lookup('abc', specPath)).toBeNull();
+	});
+
+	it('misses when the spec path cannot be read', async () => {
+		const dirPath = path.join(tmpRoot, 'spec-dir');
+		await fs.ensureDir(dirPath);
+		const st = await fs.stat(dirPath);
+		const cacheDir = path.join(tmpRoot, 'unreadable');
+		await writeEntry(cacheDir, 'abc', {
+			specMtimeMs: st.mtimeMs,
+			specContentHash: 'whatever',
+		});
+
+		expect(await new CodegenCache(cacheDir).lookup('abc', dirPath)).toBeNull();
 	});
 });
