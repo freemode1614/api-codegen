@@ -1,6 +1,6 @@
 # Roadmap
 
-> 状态快照：`v0.4.0` / v1.0 契约（2026-12）· 全部测试通过 · Node ≥ 24
+> 状态快照：`v0.4.0` / v1.0 进行中（2026-12）· 全部测试通过 · Node ≥ 24
 >
 > 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
 
@@ -106,15 +106,35 @@
 
 **完成标准**：Vite dev 下修改 spec 无需重启；若落地插件能力，需要文档、示例和至少一个第三方 adaptor 的端到端测试。
 
-### v1.0.0 — 稳定契约（已完成 2026-12）
+### v1.0.0 — 稳定契约与生产化能力（进行中）
 
-**状态：已完成（2026-12）。** 发布 1.0 前仍需一次版本号决策。
+**状态：进行中（2026-12）。** 稳定契约部分已完成；以下新增能力按顺序逐项实现，每项独立 PR、测试、文档和 changeset。
+
+**契约基础（已完成）**
 
 - **公开 API**（已完成）：`docs/STABILITY.md` 定义入口、semver 与弃用策略；`__tests__/public-api.test.ts` 快照冻结运行时导出面。
 - **真实 spec 合约测试**（已完成）：2.0 / 3.0 / 3.1 Petstore、GitHub、FastAPI 纳入 `.github/workflows/specs.yml`（每日 + 手动）。
 - **TypeScript 最低版本**（已完成）：验证生成代码在 TypeScript 5.5.4 下通过（`pnpm verify:ts-min`，CI 同 workflow）。
 - **性能预算**（已完成）：`pnpm bench` + `docs/perf.md` 记录 1000 operations 与 14 MB GitHub spec 的基线。
 - **安全复查**（已完成）：`docs/security-review.md`；远程文档禁止 `file:` `$ref`，有回归测试。
+
+**新增能力（按实现顺序）**
+
+1. **自动 baseURL**：未显式配置 `baseURL` 时，3.x 取 `servers[0].url`（变量用 default 填充），2.0 取 `schemes[0]://host + basePath`。显式配置始终优先；相对 URL（`/api`）保持相对。完成标准：2.0 / 3.0 / 3.1、显式覆盖、无 servers、相对 URL 均有测试。
+
+2. **表单体正确性**：修复「只有文本字段的 `multipart/form-data` 不发送 body」；`application/x-www-form-urlencoded` 的数组、对象、布尔值按 OpenAPI `form` 风格序列化。完成标准：生成代码包含 `FormData` / `URLSearchParams` 构造，fixture 通过 `tsc --noEmit`。
+
+3. **`deepObject` 查询参数**：支持 `style: deepObject` 的嵌套对象（含一层以上嵌套），输出 `?filter[a]=1&filter[b]=2`。完成标准：数组/对象嵌套组合有 fixture，生成结果类型检查通过。
+
+4. **`--check` 漂移检查**：生成到内存并与磁盘现有输出比较；缺失或内容不一致时打印差异摘要并非零退出，且不写文件。`splitBy: tag` 时比较目录内所有文件。完成标准：同步、过期、缺失三种情况有测试，可用于 CI。
+
+5. **拉取 spec 的 CLI 选项**：新增 `--header "Key: Value"`（可重复）、`--timeout <ms>`、`--insecure`，映射到现有 `requestOptions`；配置文件已支持 `requestOptions`。完成标准：参数解析、合并优先级、远程拉取 mock 测试。
+
+6. **按 tag / path 过滤**：新增 `--include-tags` / `--exclude-tags` 与 `--include-paths` / `--exclude-paths`（逗号分隔，路径按前缀匹配）。同时支持配置文件字段。完成标准：嵌套 tag、无 tag 操作、前缀重叠有测试；未配置时行为不变。
+
+7. **请求 / 响应类型分离**：按 `readOnly` / `writeOnly` 生成请求体与响应类型：请求类型去掉 `readOnly` 属性，响应类型去掉 `writeOnly` 属性。优先保证不破坏现有导出名，必要时用 `XxxInput` / `XxxOutput` 别名。完成标准：含读写属性的 fixture 生成可编译且类型正确，现有公开面快照仅在预期处更新。
+
+**完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
 
 ---
 
