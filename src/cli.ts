@@ -5,6 +5,7 @@ import { createCommand } from 'commander';
 import fs from 'fs-extra';
 import * as packageJson from '../package.json' with { type: 'json' };
 import { loadConfigs, toProviderOptions } from './core/config.js';
+import { findDrift } from './core/drift.js';
 import { createErrors, isApicodegenError, wrapError } from './core/errors.js';
 import { runTypeCheck } from './core/typecheck.js';
 import { codeGen } from './openapi/index.js';
@@ -23,6 +24,7 @@ interface CLIOptions {
 	importClientSource?: string;
 	watch?: boolean;
 	typeCheck?: boolean;
+	check?: boolean;
 	verbose?: boolean;
 	config?: string;
 }
@@ -141,6 +143,10 @@ cli
 	)
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
+	.option(
+		'--check',
+		'Exit non-zero if output differs from the spec, without writing'
+	)
 	.option('--typecheck', 'Type-check generated output')
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option('--importClientSource <path>', 'Custom client import source path')
@@ -163,6 +169,7 @@ cli
 		if (options.verbose) cliOptions.verbose = options.verbose;
 		if (options.watch) cliOptions.watch = options.watch;
 		if (options.typeCheck) cliOptions.typeCheck = options.typeCheck;
+		if (options.check) cliOptions.check = options.check;
 		if (options.importClientSource)
 			cliOptions.importClientSource = options.importClientSource;
 
@@ -194,6 +201,18 @@ cli
 					watchers.push(
 						await watchAndGenerate(codeGenOptions, !!config.typeCheck)
 					);
+				} else if (config.check) {
+					const result = await codeGen({ ...codeGenOptions, output: '' });
+					const issues = await findDrift(result, config.output);
+					if (issues.length === 0) {
+						logger.success(`Output is up to date: ${config.output}`);
+					} else {
+						logger.warn(`Output is out of date: ${config.output}`);
+						for (const issue of issues) {
+							logger.warn(`  ${issue.reason}: ${issue.file}`);
+						}
+						process.exitCode = 1;
+					}
 				} else {
 					if (isRemoteURL(resolvedDocURL)) {
 						logger.loading(`Fetching spec from ${resolvedDocURL}...`);

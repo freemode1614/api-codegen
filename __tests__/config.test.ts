@@ -210,6 +210,7 @@ describe('config', () => {
 		it('should handle boolean env var conversion', async () => {
 			process.env.APICODEGEN_WATCH = '1';
 			process.env.APICODEGEN_TYPE_CHECK = 'true';
+			process.env.APICODEGEN_CHECK = 'yes';
 
 			const result = await loadConfig({
 				cwd: TEST_DIR,
@@ -218,6 +219,7 @@ describe('config', () => {
 
 			expect(result.watch).toBe(true);
 			expect(result.typeCheck).toBe(true);
+			expect(result.check).toBe(true);
 		});
 
 		it('should throw for missing spec', async () => {
@@ -421,10 +423,12 @@ describe('config', () => {
 			const on = configToCLIOptions({
 				watch: true,
 				typeCheck: true,
+				check: true,
 			} as ApicodegenConfig);
 			const off = configToCLIOptions({ watch: false } as ApicodegenConfig);
 			expect(on.watch).toBe(true);
 			expect(on.typeCheck).toBe(true);
+			expect(on.check).toBe(true);
 			expect('watch' in off).toBe(false);
 		});
 

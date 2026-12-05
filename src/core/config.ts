@@ -32,6 +32,8 @@ export interface ApicodegenConfig {
 	typeCheck?: boolean;
 	/** Watch for file changes */
 	watch?: boolean;
+	/** Fail when generated output differs from what is on disk */
+	check?: boolean;
 	/** Request options for fetching spec */
 	requestOptions?: FetchDocRequestInit;
 	/** Non-2xx handling for generated clients (throw|result; default: as-is) */
@@ -80,6 +82,7 @@ const ENV_MAPPINGS: Record<string, keyof ApicodegenConfig> = {
 	APICODEGEN_VERBOSE: 'verbose',
 	APICODEGEN_WATCH: 'watch',
 	APICODEGEN_TYPE_CHECK: 'typeCheck',
+	APICODEGEN_CHECK: 'check',
 	APICODEGEN_ERROR_MODE: 'errorMode',
 	APICODEGEN_SPLIT_BY: 'splitBy',
 };
@@ -98,6 +101,7 @@ function loadFromEnv(): Partial<ApicodegenConfig> {
 				case 'verbose':
 				case 'watch':
 				case 'typeCheck':
+				case 'check':
 					config[configKey] = TRUTHY_STRINGS.has(value.toLowerCase());
 					break;
 				case 'adaptor':
@@ -251,7 +255,7 @@ export function validateConfigShape(config: Partial<ApicodegenConfig>): void {
 	if (config.output !== undefined && typeof config.output !== 'string') {
 		fail('output', 'a string');
 	}
-	for (const key of ['verbose', 'watch', 'typeCheck'] as const) {
+	for (const key of ['verbose', 'watch', 'typeCheck', 'check'] as const) {
 		if (config[key] !== undefined && typeof config[key] !== 'boolean') {
 			fail(key, 'a boolean');
 		}
@@ -409,6 +413,7 @@ export function configToCLIOptions(
 	if (config.verbose) options.verbose = config.verbose;
 	if (config.typeCheck) options.typeCheck = config.typeCheck;
 	if (config.watch) options.watch = config.watch;
+	if (config.check) options.check = config.check;
 	if (config.importClientSource)
 		options.importClientSource = config.importClientSource;
 
