@@ -220,4 +220,38 @@ describe('external $refs', () => {
 			expect.anything()
 		);
 	});
+
+	it('refuses file: refs coming from a remote document', async () => {
+		mockedRequest.mockResolvedValue({
+			statusCode: 200,
+			body: {
+				text: async () =>
+					JSON.stringify({
+						openapi: '3.0.0',
+						info: { title: 'Remote', version: '1' },
+						paths: {
+							'/x': {
+								get: {
+									operationId: 'x',
+									responses: {
+										'200': {
+											description: 'ok',
+											content: {
+												'application/json': {
+													schema: { $ref: 'file:///etc/passwd' },
+												},
+											},
+										},
+									},
+								},
+							},
+						},
+					}),
+			},
+		} as never);
+
+		await expect(
+			codeGen({ docURL: 'https://example.com/spec.json', output: '' })
+		).rejects.toThrow(/Refusing to resolve external \$ref/);
+	});
 });
