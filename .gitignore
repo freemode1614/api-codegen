@@ -134,6 +134,7 @@ dist
 npm
 output.ts
 __tests__/apis/
+__tests__/__tmp_*
 
 # Local docs (design specs, plans)
 docs/

@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,8 +18,8 @@ const mockedExeca = vi.mocked(execaCommand);
 const mockedCodeGen = vi.mocked(codeGen);
 
 const tmpRoot = path.join(
-	process.cwd(),
-	`__tests__/__tmp_vite_cache_${process.pid}`
+	os.tmpdir(),
+	`apicodegen-vite-cache-${process.pid}`
 );
 
 describe('vite plugin caching (#9)', () => {

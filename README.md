@@ -34,6 +34,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 | **JSON and YAML Specs** | Local files and remote URLs, with structured parse errors |
 | **TypeScript First** | Generates complete type definitions and type-safe API functions |
 | **Multiple Adaptors** | Built-in `fetch` and `axios` HTTP client support |
+| **Auto Base URL** | Uses the spec's first `servers` entry (or V2 `host`) when `baseURL` is omitted |
 | **Typed Response Maps** | 2xx return type plus an exported map of every declared status code |
 | **CLI Tool** | Simple command-line interface with retro ASCII banner |
 | **Vite Plugin** | Seamless integration into Vite build workflow |
@@ -97,7 +98,7 @@ pnpm add -D @moccona/apicodegen
 | `--output` | `-o` | Output file path | `./output.ts` |
 | `--spec` | `-s` | OpenAPI spec file path or URL | Required |
 | `--adaptor` | `-a` | HTTP client (`fetch` or `axios`) | `fetch` |
-| `--baseURL` | `-b` | API base URL | - |
+| `--baseURL` | `-b` | API base URL (default: the spec's first server) | - |
 | `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
 | `--config` | `-c` | Path to config file | - |

@@ -81,6 +81,29 @@ function getAdaptor(type: keyof typeof Adaptors): Adapter {
 	}
 }
 
+/**
+ * Use the document's first server when the caller did not configure a base URL.
+ * Server variables fall back to their declared defaults.
+ */
+function inferBaseURL(doc: OpenAPI.Document): string | undefined {
+	const v3 = doc as OpenAPIV3.Document;
+	const server = v3.servers?.[0];
+	if (server?.url) {
+		const url = server.url.replace(/\{([^}]+)\}/g, (_, name: string) => {
+			return server.variables?.[name]?.default ?? `{${name}}`;
+		});
+		return url.replace(/\/+$/, '');
+	}
+
+	const v2 = doc as OpenAPIV2.Document;
+	if (v2.host) {
+		const scheme = v2.schemes?.[0] ?? 'https';
+		return `${scheme}://${v2.host}${(v2.basePath ?? '').replace(/\/+$/, '')}`;
+	}
+
+	return undefined;
+}
+
 export interface CodeGenResult {
 	code: string;
 	/** Additional files when `splitBy` is enabled (name → content). */
@@ -133,7 +156,13 @@ export async function codeGen(
 		initOptions.requestOptions
 	);
 
-	const provider = new OpenAPIProvider(initOptions, doc);
+	const options: ProviderInitOptions = {
+		...initOptions,
+		baseURL:
+			initOptions.baseURL ?? inferBaseURL(doc as unknown as OpenAPI.Document),
+	};
+
+	const provider = new OpenAPIProvider(options, doc);
 	const {
 		enums,
 		schemas,
@@ -157,10 +186,10 @@ export async function codeGen(
 
 	const multi =
 		initOptions.splitBy === 'tag'
-			? await Generator.genCodeMulti(parsed, initOptions, adaptor)
+			? await Generator.genCodeMulti(parsed, options, adaptor)
 			: undefined;
 	const code =
-		multi?.code ?? (await Generator.genCode(parsed, initOptions, adaptor));
+		multi?.code ?? (await Generator.genCode(parsed, options, adaptor));
 
 	if (initOptions.output) {
 		if (multi) {

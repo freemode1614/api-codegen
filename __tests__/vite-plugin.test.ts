@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,8 +21,8 @@ const mockedExeca = vi.mocked(execaCommand);
 const mockedCodeGen = vi.mocked(codeGen);
 
 const tmpRoot = path.join(
-	process.cwd(),
-	`__tests__/__tmp_vite_plugin_${process.pid}`
+	os.tmpdir(),
+	`apicodegen-vite-plugin-${process.pid}`
 );
 
 describe('apiCodeGenPlugin', () => {
