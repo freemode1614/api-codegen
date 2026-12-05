@@ -105,6 +105,9 @@ pnpm add -D @moccona/apicodegen
 | `--exclude-tags` | | Skip operations with these comma-separated tags | none |
 | `--include-paths` | | Only generate paths with these comma-separated prefixes | all |
 | `--exclude-paths` | | Skip paths with these comma-separated prefixes | none |
+| `--header` | | Extra header for spec fetch, `"Key: Value"` (repeatable) | none |
+| `--timeout` | | Spec fetch timeout in milliseconds | - |
+| `--insecure` | | Skip TLS verification when fetching the spec | `false` |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
 | `--check` | | Exit non-zero if output is out of date; never writes | `false` |
@@ -134,6 +137,12 @@ apicodegen ./openapi.json -o ./src/api.ts --typecheck
 
 # CI: fail when the committed client is out of date
 apicodegen ./openapi.json -o ./src/api.ts --check
+
+# Authenticated, slow, or self-signed spec URL
+apicodegen https://internal.example.com/openapi.json \
+  --header "Authorization: Bearer $TOKEN" \
+  --timeout 30000 --insecure \
+  -o ./src/api.ts
 ```
 
 ### Config file
