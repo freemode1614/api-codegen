@@ -17,6 +17,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 - [Installation](#-installation)
 - [CLI Usage](#-cli-usage)
 - [Vite Plugin](#-vite-plugin)
+- [Bring Your Own HTTP Client](#bring-your-own-http-client)
 - [Generated Code](#-generated-code)
 - [Supported Features](#-supported-features)
 - [Examples](#-examples)
@@ -98,6 +99,7 @@ pnpm add -D @moccona/apicodegen
 | `--output` | `-o` | Output file path | `./output.ts` |
 | `--spec` | `-s` | OpenAPI spec file path or URL | Required |
 | `--adaptor` | `-a` | HTTP client (`fetch` or `axios`) | `fetch` |
+| `--importClientSource` | | Import line prepended to the output; required when `--adaptor axios` | none |
 | `--baseURL` | `-b` | API base URL (default: the spec's first server) | - |
 | `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
@@ -123,8 +125,10 @@ apicodegen https://api.example.com/openapi.json -o ./src/api.ts
 # From local file
 apicodegen ./docs/openapi.json -o ./src/generated/api.ts
 
-# With axios and custom baseURL
-apicodegen ./openapi.json -a axios -b https://api.example.com -o ./src/api.ts
+# With axios and custom baseURL (provide the client import, see "Bring Your Own HTTP Client")
+apicodegen ./openapi.json -a axios \
+  --importClientSource "import axios from 'axios'" \
+  -b https://api.example.com -o ./src/api.ts
 
 # Watch mode for development
 apicodegen ./openapi.json -w -o ./src/api.ts -v
@@ -324,7 +328,7 @@ export default defineConfig({
 | `includePaths` | `string[]` | No | Only generate paths starting with one of these prefixes |
 | `excludePaths` | `string[]` | No | Skip paths starting with one of these prefixes |
 | `baseURL` | `string` | No | API base URL |
-| `importClientSource` | `string` | No | Custom client import source |
+| `importClientSource` | `string` | No | Import line prepended to the output; required for the `axios` adaptor (see below) |
 | `verbose` | `boolean` | No | Enable verbose logging |
 | `typeCheck` | `boolean` | No | Run type check after generation |
 
@@ -350,7 +354,6 @@ apiClient.interceptors.request.use((config) => {
 ```typescript
 // vite.config.ts
 import { apiCodeGenPlugin } from '@moccona/apicodegen/vite';
-import { apiClient } from './src/lib/api-client';
 
 export default defineConfig({
   plugins: [
@@ -367,15 +370,61 @@ export default defineConfig({
 });
 ```
 
-Generated code will use your custom instance:
+Generated code will use your custom instance (aliased to `axios`, the identifier
+the `axios` adaptor emits):
 
 ```typescript
 import { apiClient as axios } from '@/lib/api-client';
 
 export async function getPetById({ petId }: { petId: number }) {
-  return apiClient(`/pets/${petId}`, { method: 'GET' });
+  return axios(`/pets/${petId}`, { method: 'GET' });
 }
 ```
+
+## Bring Your Own HTTP Client
+
+The generator does not import an HTTP client for you. `adaptor` selects the call
+shape, and the generated code calls a fixed identifier:
+
+| Adaptor | Generated call | Identifier the output expects |
+|---------|----------------|-------------------------------|
+| `fetch` | `fetch(url, init)` | `fetch` (global by default) |
+| `axios` | `axios<T>(url, config)` | `axios` |
+
+To use your own client, pass `importClientSource` (CLI `--importClientSource`).
+The line is prepended verbatim, so import your client **under that identifier**:
+
+```bash
+apicodegen ./openapi.json -a axios \
+  --importClientSource "import axios from 'axios'" \
+  -o ./src/api.ts
+
+apicodegen ./openapi.json -a axios \
+  --importClientSource "import { apiClient as axios } from './client'" \
+  -o ./src/api.ts
+```
+
+The imported value must satisfy the adaptor's contract:
+
+- **axios**: generic and callable as
+  `<T>(url, config) => Promise<{ data: T; status: number }>`. The generated
+  `config` contains `method`, `headers`, `data` (request body), `signal` and
+  `timeout`; query parameters are already encoded into the URL. With
+  `errorMode: 'result'`, rejected errors must carry
+  `response: { status: number; data: unknown }`.
+- **fetch**: a `fetch`-compatible function (`(input, init) => Promise<Response>`).
+  To inject a wrapper, alias it to `fetch` (for example
+  `import { myFetch as fetch } from './fetch'`).
+
+Limitations:
+
+- **The identifier is fixed.** Your import has to use `as axios` or `as fetch`;
+  the generated call site cannot be renamed.
+- **Only the axios and fetch shapes are supported.** Clients such as `ky` or
+  `ofetch` need a thin wrapper matching one of the contracts above.
+- **`--adaptor axios` without `importClientSource` produces code that references
+  an undefined `axios`** and will not compile. This is not caught at generation
+  time, so check the output or run your own `tsc --noEmit`.
 
 ---
 
@@ -546,6 +595,8 @@ npx @moccona/apicodegen <url> -o ./src/api.ts
 - Ensure `typescript` is installed: `npm install -D typescript`
 - Run `tsc --noEmit` to see specific errors
 - Verify your `tsconfig.json` is properly configured
+- `Cannot find name 'axios'` means you used `--adaptor axios` without
+  `importClientSource`; see [Bring Your Own HTTP Client](#bring-your-own-http-client)
 
 **Vite plugin not generating files**
 - Ensure Node.js 24+ is installed
