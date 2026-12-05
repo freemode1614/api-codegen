@@ -15,6 +15,8 @@
 3. **可诊断**：失败时有明确错误码、位置和修复建议。
 4. **扩展性**：最后才做插件/生态。
 
+**AI 友好**是定位的一部分，不是独立功能：全程非交互、输出确定可 diff（`--check` 依赖这一点）、错误带稳定 `code` 与位置、仓库在 `AGENTS.md` 里写清怎么运行和验证。目标是编码代理能安全地调用它、审查 diff 并重复生成，而不是让人先读一遍源码。
+
 非目标（至少 1.0 前不做）：运行时请求库、mock server、GUI、完整 spec 校验器、GraphQL/AsyncAPI 核心支持。README 旧版本里提到的 VSCode LSP、GitHub Action、Web UI 也暂缓，避免摊薄正确性投入。
 
 ---
@@ -140,7 +142,7 @@
 
 8. **Node 版本门槛降到 ≥ 22.18**（未开始）：`AbortSignal.any` 与原生类型剥离在 22.18 均可用；下调 `engines`，CI 增加 Node 22 矩阵并保留 24 为主版本。完成标准：Node 22.18 与 24 上 `lint / typecheck / test / build` 全绿，README 与 `docs/STABILITY.md` 同步。
 
-9. **正式发布 1.0.0**（未开始）：消费现有 changeset，生成 1.0.0 release notes，发布 npm 与 GitHub Release；README 首页改为「最小、最快、零配置 + 原生 Vite 插件 + CI 友好」，并新增 `docs/comparison.md` 记录与同类工具的取舍。README / docs 补一份 `--check` 的 GitHub Actions 片段（不新增独立 Action 包）。完成标准：npm 上 1.0.0 可安装，`npx` 跑通快速开始，`--check` 示例可直接复制使用。
+9. **正式发布 1.0.0**（未开始）：消费现有 changeset，生成 1.0.0 release notes，发布 npm 与 GitHub Release；README 首页改为「最小、最快、零配置、AI 友好 + 原生 Vite 插件 + CI 友好」，并新增 `docs/comparison.md` 记录与同类工具的取舍。README / docs 补一份 `--check` 的 GitHub Actions 片段（不新增独立 Action 包）。完成标准：npm 上 1.0.0 可安装，`npx` 跑通快速开始，`--check` 示例可直接复制使用。
 
 **完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
 
