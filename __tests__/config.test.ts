@@ -332,6 +332,8 @@ describe('config', () => {
 				importClientSource: 'import { custom } from "./client"',
 				requestOptions: { method: 'GET' },
 				errorMode: 'throw',
+				includeTags: ['pets'],
+				excludePaths: ['/admin'],
 			};
 
 			const result = toProviderOptions(config);
@@ -345,6 +347,8 @@ describe('config', () => {
 				importClientSource: 'import { custom } from "./client"',
 				requestOptions: { method: 'GET' },
 				errorMode: 'throw',
+				includeTags: ['pets'],
+				excludePaths: ['/admin'],
 			});
 		});
 
@@ -550,6 +554,18 @@ describe('config', () => {
 					requestOptions: [],
 				} as unknown as Partial<ApicodegenConfig>)
 			).toThrow(/requestOptions/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					includeTags: 'pets',
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/includeTags/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					excludePaths: [1],
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/excludePaths/);
 		});
 	});
 

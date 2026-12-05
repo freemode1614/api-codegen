@@ -237,6 +237,14 @@ export type ProviderInitOptions = {
 	errorMode?: ErrorMode;
 	/** Split output into one file per tag (default: single file). */
 	splitBy?: SplitBy;
+	/** Keep only operations carrying at least one of these tags. */
+	includeTags?: string[];
+	/** Drop operations carrying any of these tags. */
+	excludeTags?: string[];
+	/** Keep only paths starting with one of these prefixes. */
+	includePaths?: string[];
+	/** Drop paths starting with one of these prefixes. */
+	excludePaths?: string[];
 };
 
 export interface ProviderInitResult {
