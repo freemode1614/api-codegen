@@ -93,14 +93,16 @@
 
 **完成标准**：至少 3 个真实 spec（Petstore 3.1、GitHub、一个 FastAPI 导出）生成后类型检查通过，且错误分支有测试。
 
-### v0.4.0 — 集成与 DX（约 4–6 周）
+### v0.4.0 — 集成与 DX（已完成 2026-12）
+
+**状态：已完成（2026-12）；插件 API 仍按决策暂缓。**
 
 目标：降低接入成本，并清理遗留的扩展性决策。
 
-- **插件 API**：暂缓。PR #41 已关闭；若重启，只做最小切片（`fetchSpec` + `writeFile`），每个能力单独 PR，不整包引入 registry。
-- **Vite**：生成移到 `buildStart`，开发期监听 spec 并触发 HMR；`addWatchFile` 纳入依赖图；缓存键纳入生成器版本，升级后不再命中旧产物。
-- **配置 / CLI**：支持 `apicodegen.config.ts`（用 `jiti` 类加载器）、多 spec 配置、`--typecheck`（`typeCheck` 字段目前在 CLI 无效）、配置 schema 校验。
-- **文档**：把本地 `docs/plans/` 里的 config / error 设计文档状态标成已完成或已废弃，避免和实现漂移。
+- **插件 API**：暂缓（未做，等待单独决策）。PR #41 已关闭；若重启，只做最小切片（`fetchSpec` + `writeFile`），每个能力单独 PR，不整包引入 registry。
+- **Vite**（已完成 2026-12）：生成移到 `buildStart`，开发期监听 spec 并触发 full reload；`addWatchFile` 纳入依赖图；缓存键纳入生成器版本，升级后不再命中旧产物。
+- **配置 / CLI**（已完成 2026-12）：支持 `apicodegen.config.ts`（Node 24 原生类型剥离）、多 spec 配置、`--typecheck`、配置字段校验。
+- **文档**（已完成 2026-12）：把本地 `docs/plans/` 里的 config / error 设计文档状态标成已完成或已废弃，避免和实现漂移。
 
 **完成标准**：Vite dev 下修改 spec 无需重启；若落地插件能力，需要文档、示例和至少一个第三方 adaptor 的端到端测试。
 

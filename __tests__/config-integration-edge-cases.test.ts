@@ -117,10 +117,8 @@ describe('loadConfig .ts config file edge cases', () => {
 		expect(cfg.output).toBe('/o.ts');
 	});
 
-	it('parses a .ts file containing "export default { ... }" via regex extraction', async () => {
+	it('parses a .ts file containing "export default { ... }"', async () => {
 		const file = path.join(tmpDir, 'apicodegen.config.ts');
-		// NOTE: regex fallback only works when the object literal uses JSON syntax
-		// (quoted keys, double-quoted strings). Unquoted TS keys break JSON.parse.
 		await fs.writeFile(
 			file,
 			`export default {\n  "spec": "/from-export.ts",\n  "output": "/o.ts"\n};`
@@ -141,18 +139,15 @@ describe('loadConfig .ts config file edge cases', () => {
 		);
 	});
 
-	it('throws when .ts file has export default but inner object uses unquoted TS keys', async () => {
-		// Locks a known limitation: the regex fallback re-parses with JSON.parse,
-		// which rejects unquoted keys. To load real .ts configs the user should
-		// use .mjs (ESM dynamic import) instead.
+	it('loads a .ts config with unquoted TypeScript keys', async () => {
 		const file = path.join(tmpDir, 'apicodegen.config.ts');
 		await fs.writeFile(
 			file,
 			`export default {\n  spec: '/from-export.ts',\n  output: '/o.ts'\n};`
 		);
-		await expect(loadConfig({ configFile: file })).rejects.toThrow(
-			/Failed to load config/
-		);
+		const cfg = await loadConfig({ configFile: file });
+		expect(cfg.spec).toBe('/from-export.ts');
+		expect(cfg.output).toBe('/o.ts');
 	});
 
 	it('throws with descriptive error when JSON file is malformed', async () => {

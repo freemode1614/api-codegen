@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import packageJson from '../../package.json' with { type: 'json' };
 import type { CodeGenResult } from '../openapi/index.js';
 
 /**
@@ -43,10 +44,12 @@ export class CodegenCache {
 	static hashOptions(options: Record<string, unknown>): string {
 		// Sort keys for stability.
 		const keys = Object.keys(options).sort();
-		const payload = keys
-			.filter((k) => k !== 'verbose' && k !== 'typeCheck' && k !== 'cache')
-			.map((k) => `${k}=${JSON.stringify(options[k])}`)
-			.join('|');
+		const payload = [
+			`generatorVersion=${packageJson.version}`,
+			...keys
+				.filter((k) => k !== 'verbose' && k !== 'typeCheck' && k !== 'cache')
+				.map((k) => `${k}=${JSON.stringify(options[k])}`),
+		].join('|');
 		return createHash('sha256').update(payload).digest('hex').slice(0, 16);
 	}
 

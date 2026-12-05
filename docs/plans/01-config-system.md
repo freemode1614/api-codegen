@@ -1,5 +1,7 @@
 # Config System Design Plan
 
+> **Status:** implemented (2026-12). Kept as design history; the code is the source of truth.
+
 ## Goals
 1. Unified config schema for both CLI and Vite plugin
 2. Single source of truth - config file works for both entry points
