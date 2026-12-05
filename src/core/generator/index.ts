@@ -1039,11 +1039,17 @@ export class Generator {
 		return refParameters;
 	}
 
+	/** Property keys listed in a parent schema's `required` array. */
+	private static requiredPropertyKeys(schema?: SchemaObject): string[] {
+		return schema && Array.isArray(schema.required) ? schema.required : [];
+	}
+
 	static toFormDataStatement(
 		parameters: ParameterObject[],
 		requestBody?: SchemaObject
 	): Statement[] {
 		const statements: Statement[] = [];
+		const requiredKeys = Generator.requiredPropertyKeys(requestBody);
 		const fdDeclaration = t.createVariableStatement(
 			undefined,
 			t.createVariableDeclarationList(
@@ -1089,50 +1095,61 @@ export class Generator {
 		) {
 			Object.keys(requestBody.properties).forEach((key) => {
 				const schemaByKey = requestBody.properties![key];
+				const accessor = t.createElementAccessExpression(
+					t.createIdentifier('req'),
+					t.createStringLiteral(key)
+				);
 				if (
 					schemaByKey.type === ArraySchemaType.array &&
 					Generator.isBinarySchema(schemaByKey)
 				) {
-					statements.push(
-						t.createForOfStatement(
-							undefined,
-							t.createVariableDeclarationList(
-								[t.createVariableDeclaration('file')],
-								NodeFlags.Const
-							),
-							t.createElementAccessExpression(
-								t.createIdentifier('req'),
-								t.createStringLiteral(key)
-							),
-							t.createBlock([
-								t.createExpressionStatement(
-									t.createCallExpression(
+					const loop = t.createForOfStatement(
+						undefined,
+						t.createVariableDeclarationList(
+							[t.createVariableDeclaration('file')],
+							NodeFlags.Const
+						),
+						accessor,
+						t.createBlock([
+							t.createExpressionStatement(
+								t.createCallExpression(
+									t.createPropertyAccessExpression(
+										t.createIdentifier('fd'),
+										t.createIdentifier('append')
+									),
+									[],
+									[
+										t.createStringLiteral(key),
+										t.createIdentifier('file'),
 										t.createPropertyAccessExpression(
-											t.createIdentifier('fd'),
-											t.createIdentifier('append')
-										),
-										[],
-										[
-											t.createStringLiteral(key),
-											t.createIdentifier('file'),
-											t.createPropertyAccessExpression(
-												t.createAsExpression(
-													t.createIdentifier('file'),
-													t.createTypeReferenceNode(
-														t.createIdentifier('File'),
-														undefined
-													)
-												),
-												t.createIdentifier('name')
+											t.createAsExpression(
+												t.createIdentifier('file'),
+												t.createTypeReferenceNode(
+													t.createIdentifier('File'),
+													undefined
+												)
 											),
-										]
-									)
-								),
-							])
-						)
+											t.createIdentifier('name')
+										),
+									]
+								)
+							),
+						])
+					);
+					statements.push(
+						requiredKeys.includes(key)
+							? loop
+							: t.createIfStatement(
+									t.createBinaryExpression(
+										accessor,
+										t.createToken(SyntaxKind.ExclamationEqualsToken),
+										t.createToken(SyntaxKind.NullKeyword)
+									),
+									t.createBlock([loop], true)
+								)
 					);
 				} else {
-					if (schemaByKey.required) {
+					if (requiredKeys.includes(key)) {
 						statements.push(
 							t.createExpressionStatement(
 								t.createCallExpression(
@@ -1298,9 +1315,10 @@ export class Generator {
 			requestBody.properties &&
 			Object.keys(requestBody.properties).length !== 0
 		) {
+			const requiredKeys = Generator.requiredPropertyKeys(requestBody);
 			for (const key of Object.keys(requestBody.properties)) {
 				const fieldSchema = requestBody.properties[key];
-				const required = !!fieldSchema.required;
+				const required = requiredKeys.includes(key);
 				const accessor = t.createElementAccessExpression(
 					t.createIdentifier('req'),
 					t.createStringLiteral(key)

@@ -52,12 +52,50 @@ describe('deepObject query parameters', () => {
 		const { code } = await codeGen({ docURL: file, output: '' });
 
 		expect(code).toContain('const addDeepObject');
-		expect(code).toContain(
-			'for (const [k, v] of Object.entries(value))'
-		);
+		expect(code).toContain('for (const [k, v] of Object.entries(value))');
 		expect(code).toContain('q.append(`${prefix}[${k}]`, String(v))');
 		expect(code).toContain(
 			'addDeepObject("filter", filter as Record<string, unknown>)'
 		);
+		expect(code).toContain('if (filter != null)');
+	});
+
+	it('keeps array values nested under their key', async () => {
+		const spec = {
+			openapi: '3.0.0',
+			info: { title: 'Search', version: '1' },
+			paths: {
+				'/search': {
+					get: {
+						operationId: 'search',
+						parameters: [
+							{
+								name: 'filter',
+								in: 'query',
+								required: true,
+								style: 'deepObject',
+								explode: true,
+								schema: {
+									type: 'object',
+									properties: {
+										tags: { type: 'array', items: { type: 'string' } },
+										limit: { type: 'integer' },
+									},
+								},
+							},
+						],
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+			},
+		};
+		const file = path.join(tmpRoot, 'arrays.json');
+		await fs.writeFile(file, JSON.stringify(spec));
+
+		const { code } = await codeGen({ docURL: file, output: '' });
+
+		expect(code).toContain('typeof v === "object"');
+		expect(code).toContain('if (v != null)');
+		expect(code).not.toContain('if (filter != null)');
 	});
 });

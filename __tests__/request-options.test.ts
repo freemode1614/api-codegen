@@ -34,8 +34,35 @@ describe('spec fetch CLI options', () => {
 		expect(() => parseRequestOptions({ header: ['nope'] })).toThrow(
 			/expected "Key: Value"/
 		);
+		expect(() => parseRequestOptions({ header: [' : value'] })).toThrow(
+			/expected "Key: Value"/
+		);
+		expect(() => parseRequestOptions({ header: [''] })).toThrow(
+			/expected "Key: Value"/
+		);
 		expect(() => parseRequestOptions({ timeout: '0' })).toThrow(/positive/);
+		expect(() => parseRequestOptions({ timeout: '-5' })).toThrow(/positive/);
 		expect(() => parseRequestOptions({ timeout: 'soon' })).toThrow(/positive/);
+	});
+
+	it('keeps colons in header values and lets the last duplicate win', () => {
+		expect(
+			parseRequestOptions({
+				header: ['Authorization: Bearer a:b', 'X-Tag: one', 'X-Tag: two'],
+			})
+		).toEqual({
+			headers: { Authorization: 'Bearer a:b', 'X-Tag': 'two' },
+		});
+	});
+
+	it('omits insecure when the flag is false', () => {
+		expect(parseRequestOptions({ insecure: false })).toEqual({});
+	});
+
+	it('merges into an absent base config', () => {
+		expect(
+			mergeRequestOptions(undefined, { headers: { 'X-CLI': '1' } })
+		).toEqual({ headers: { 'X-CLI': '1' } });
 	});
 
 	it('lets CLI options win while merging headers with config', () => {

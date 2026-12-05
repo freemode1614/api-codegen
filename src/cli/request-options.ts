@@ -22,10 +22,11 @@ export function parseRequestOptions(
 		const headers: Record<string, string> = {};
 		for (const raw of input.header) {
 			const separator = raw.indexOf(':');
-			if (separator <= 0) {
+			const key = separator > 0 ? raw.slice(0, separator).trim() : '';
+			if (!key) {
 				throw new Error(`Invalid --header "${raw}": expected "Key: Value"`);
 			}
-			headers[raw.slice(0, separator).trim()] = raw.slice(separator + 1).trim();
+			headers[key] = raw.slice(separator + 1).trim();
 		}
 		options.headers = headers;
 	}

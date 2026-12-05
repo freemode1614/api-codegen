@@ -56,7 +56,53 @@ describe('tag and path filters', () => {
 
 	it('applies tag and path filters together', () => {
 		expect(
-			methods(filterApis(apis, { includeTags: ['admin'], excludePaths: ['/admin'] }))
+			methods(
+				filterApis(apis, { includeTags: ['admin'], excludePaths: ['/admin'] })
+			)
 		).toEqual({ '/pets': ['post:pets+admin'] });
+	});
+
+	it('lets an excluded tag win over an included one', () => {
+		expect(
+			methods(
+				filterApis(apis, { includeTags: ['admin'], excludeTags: ['admin'] })
+			)
+		).toEqual({});
+	});
+
+	it('lets excludePaths win over includePaths', () => {
+		expect(
+			methods(
+				filterApis(apis, {
+					includePaths: ['/admin'],
+					excludePaths: ['/admin/users'],
+				})
+			)
+		).toEqual({});
+	});
+
+	it('matches paths by prefix, so /pet also selects /pets', () => {
+		expect(methods(filterApis(apis, { includePaths: ['/pet'] }))).toEqual({
+			'/pets': ['get:pets', 'post:pets+admin'],
+		});
+	});
+
+	it('treats empty filter arrays as no filter', () => {
+		expect(
+			filterApis(apis, {
+				includeTags: [],
+				excludeTags: [],
+				includePaths: [],
+				excludePaths: [],
+			})
+		).toEqual(apis);
+	});
+
+	it('matches tags case-sensitively and drops untagged operations only when including tags', () => {
+		expect(methods(filterApis(apis, { includeTags: ['Pets'] }))).toEqual({});
+		expect(methods(filterApis(apis, { excludeTags: ['pets'] }))).toEqual({
+			'/admin/users': ['get:admin'],
+			'/health': ['get:'],
+		});
 	});
 });
