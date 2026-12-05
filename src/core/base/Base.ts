@@ -459,6 +459,16 @@ export abstract class Base {
 				const absolute = ref.startsWith('#')
 					? docURL + ref
 					: new URL(ref, docURL).href;
+				// A remote document must not pull in local files.
+				if (
+					(docURL.startsWith('http://') || docURL.startsWith('https://')) &&
+					!absolute.startsWith('http://') &&
+					!absolute.startsWith('https://')
+				) {
+					throw new Error(
+						`Refusing to resolve external $ref from a remote document: ${absolute}`
+					);
+				}
 				object.$ref = await register(absolute);
 				return;
 			}

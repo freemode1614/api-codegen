@@ -14,6 +14,8 @@
     "build": "tsdown",
     "test": "vitest --watch false",
     "verify:specs": "REAL_SPECS=1 vitest run __tests__/real-specs.test.ts",
+    "verify:ts-min": "node scripts/verify-ts-min.mjs",
+    "bench": "node scripts/bench.mjs",
     "prepublishOnly": "npm run build",
     "lint": "pnpm exec biome check src",
     "lint:fix": "pnpm exec biome check --write src",

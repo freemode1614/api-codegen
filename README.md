@@ -555,8 +555,8 @@ See [ROADMAP.md](ROADMAP.md) for the detailed, versioned plan:
 - **v0.1.3** - Trust patch: TLS verification, write errors, docs accuracy
 - **v0.2.0** - Spec fidelity: YAML, OpenAPI 3.1 schemas, multi-response, parameter serialization
 - **v0.3.0** - Client quality: error contract, auth, external `$ref`, multi-file output
-- **v0.4.0** - Integrations: plugin API decision, Vite HMR, config/CLI DX
-- **v1.0.0** - Stable public API
+- **v0.4.0** - Integrations: Vite dev watch, config/CLI DX (done)
+- **v1.0.0** - Stable public API contract, real-spec CI, TS minimum, perf baseline, security review
 
 ---
 

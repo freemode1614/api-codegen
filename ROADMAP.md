@@ -1,6 +1,6 @@
 # Roadmap
 
-> 状态快照：`v0.2.0`（2026-12）· 全部测试通过 · Node ≥ 24
+> 状态快照：`v0.4.0` / v1.0 契约（2026-12）· 全部测试通过 · Node ≥ 24
 >
 > 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
 
@@ -106,13 +106,15 @@
 
 **完成标准**：Vite dev 下修改 spec 无需重启；若落地插件能力，需要文档、示例和至少一个第三方 adaptor 的端到端测试。
 
-### v1.0.0 — 稳定契约
+### v1.0.0 — 稳定契约（已完成 2026-12）
 
-- 冻结公开 API，明确 semver 与弃用策略。
-- 真实 spec 合约测试集（2.0 / 3.0 / 3.1）纳入 CI。
-- 生成代码在 TypeScript 5.x 最低支持版本上验证。
-- 性能预算：大 spec（>10 MB / >1000 operations）的生成时间与内存有基线。
-- 安全复查：TLS、路径遍历、远程 `$ref`、写入目标。
+**状态：已完成（2026-12）。** 发布 1.0 前仍需一次版本号决策。
+
+- **公开 API**（已完成）：`docs/STABILITY.md` 定义入口、semver 与弃用策略；`__tests__/public-api.test.ts` 快照冻结运行时导出面。
+- **真实 spec 合约测试**（已完成）：2.0 / 3.0 / 3.1 Petstore、GitHub、FastAPI 纳入 `.github/workflows/specs.yml`（每日 + 手动）。
+- **TypeScript 最低版本**（已完成）：验证生成代码在 TypeScript 5.5.4 下通过（`pnpm verify:ts-min`，CI 同 workflow）。
+- **性能预算**（已完成）：`pnpm bench` + `docs/perf.md` 记录 1000 operations 与 14 MB GitHub spec 的基线。
+- **安全复查**（已完成）：`docs/security-review.md`；远程文档禁止 `file:` `$ref`，有回归测试。
 
 ---
 

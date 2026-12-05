@@ -200,6 +200,10 @@ export type FetchDocRequestInit = {
 	 * Only use this for trusted local/self-signed endpoints.
 	 */
 	insecure?: boolean;
+	/** Milliseconds to wait for response headers (undici). */
+	headersTimeout?: number;
+	/** Milliseconds to wait for the response body (undici). */
+	bodyTimeout?: number;
 };
 
 export enum Adaptors {
