@@ -51,4 +51,25 @@ describe('--check drift detection', () => {
 			{ file: path.join(output, 'users.ts'), reason: 'missing' },
 		]);
 	});
+
+	it('ignores extra files on disk', async () => {
+		const output = path.join(tmpRoot, 'api');
+		await fs.mkdir(output);
+		await fs.writeFile(path.join(output, 'pets.ts'), 'same\n');
+		await fs.writeFile(path.join(output, 'README.md'), 'not generated\n');
+
+		await expect(
+			findDrift({ code: '', files: { 'pets.ts': 'same\n' } }, output)
+		).resolves.toEqual([]);
+	});
+
+	it('checks nested generated file names', async () => {
+		const output = path.join(tmpRoot, 'api');
+
+		await expect(
+			findDrift({ code: '', files: { 'nested/pets.ts': 'new\n' } }, output)
+		).resolves.toEqual([
+			{ file: path.join(output, 'nested/pets.ts'), reason: 'missing' },
+		]);
+	});
 });

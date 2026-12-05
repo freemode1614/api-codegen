@@ -127,6 +127,28 @@ describe('inferred baseURL', () => {
 		expect(code).toContain('fetch(`https://api.example.com/v2/pets`');
 	});
 
+	it('lets an explicit empty baseURL disable server inference', async () => {
+		const code = await generate(
+			{
+				openapi: '3.0.0',
+				info: { title: 'x', version: '1' },
+				servers: [{ url: 'https://api.example.com/v1' }],
+				paths: {
+					'/pets': {
+						get: {
+							operationId: 'listPets',
+							responses: { '200': { description: 'ok' } },
+						},
+					},
+				},
+			},
+			''
+		);
+
+		expect(code).toContain('fetch(`/pets`');
+		expect(code).not.toContain('https://api.example.com');
+	});
+
 	it('stays relative when there is no usable server', async () => {
 		const v3 = await generate({
 			openapi: '3.0.0',

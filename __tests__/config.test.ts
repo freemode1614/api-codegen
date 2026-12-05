@@ -423,6 +423,15 @@ describe('config', () => {
 			});
 		});
 
+		it('keeps an explicit empty baseURL so it can disable inference', () => {
+			const result = configToCLIOptions({
+				spec: './spec.json',
+				output: './out.ts',
+				baseURL: '',
+			} as ApicodegenConfig);
+			expect(result.baseURL).toBe('');
+		});
+
 		it('forwards watch=true but not watch=false', () => {
 			const on = configToCLIOptions({
 				watch: true,
