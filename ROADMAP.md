@@ -120,7 +120,7 @@
 
 **新增能力（按实现顺序）**
 
-1. **自动 baseURL**：未显式配置 `baseURL` 时，3.x 取 `servers[0].url`（变量用 default 填充），2.0 取 `schemes[0]://host + basePath`。显式配置始终优先；相对 URL（`/api`）保持相对。完成标准：2.0 / 3.0 / 3.1、显式覆盖、无 servers、相对 URL 均有测试。
+1. **自动 baseURL**（已完成 2026-12）：未显式配置 `baseURL` 时，3.x 取 `servers[0].url`（变量用 default 填充），2.0 取 `schemes[0]://host + basePath`。显式配置始终优先；相对 URL（`/api`）保持相对。完成标准：2.0 / 3.0 / 3.1、显式覆盖、无 servers、相对 URL 均有测试。
 
 2. **表单体正确性**：修复「只有文本字段的 `multipart/form-data` 不发送 body」；`application/x-www-form-urlencoded` 的数组、对象、布尔值按 OpenAPI `form` 风格序列化。完成标准：生成代码包含 `FormData` / `URLSearchParams` 构造，fixture 通过 `tsc --noEmit`。
 
