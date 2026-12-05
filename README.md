@@ -424,6 +424,11 @@ export type Pet = {
 | `text/plain` | ✅ |
 | `image/*` | ✅ |
 
+Multipart bodies always use `FormData` when the schema has only text parts
+(string, number, boolean, arrays of those), not just for file uploads.
+URL-encoded object bodies use `URLSearchParams`; arrays are sent as repeated
+keys and nested objects/arrays are JSON-stringified.
+
 ### OpenAPI Versions
 
 | Version | Status | Notes |
