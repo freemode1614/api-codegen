@@ -223,7 +223,7 @@ export class Generator {
 			),
 		];
 
-		const append = (name: string, value: Expression): Statement =>
+		const append = (name: string | Expression, value: Expression): Statement =>
 			t.createExpressionStatement(
 				t.createCallExpression(
 					t.createPropertyAccessExpression(
@@ -231,7 +231,7 @@ export class Generator {
 						t.createIdentifier('append')
 					),
 					undefined,
-					[t.createStringLiteral(name), value]
+					[typeof name === 'string' ? t.createStringLiteral(name) : name, value]
 				)
 			);
 
@@ -248,6 +248,141 @@ export class Generator {
 		for (const parameter of parameters) {
 			const id = t.createIdentifier(Base.toIdentifier(parameter.name));
 			const isArray = parameter.schema?.type === ArraySchemaType.array;
+
+			if (parameter.style === 'deepObject' && !isArray) {
+				// Arbitrary-depth objects: q.append(`name[a][b]`, value).
+				const addName = unique('addDeepObject');
+				const prefix = t.createIdentifier('prefix');
+				const value = t.createIdentifier('value');
+				const key = t.createIdentifier('k');
+				const entry = t.createIdentifier('v');
+				const path = t.createTemplateExpression(t.createTemplateHead(''), [
+					t.createTemplateSpan(prefix, t.createTemplateMiddle('[')),
+					t.createTemplateSpan(key, t.createTemplateTail(']')),
+				]);
+				const recurse = t.createCallExpression(
+					t.createIdentifier(addName),
+					undefined,
+					[
+						path,
+						t.createAsExpression(
+							entry,
+							t.createTypeReferenceNode(t.createIdentifier('Record'), [
+								t.createToken(SyntaxKind.StringKeyword),
+								t.createToken(SyntaxKind.UnknownKeyword),
+							])
+						),
+					]
+				);
+				const forOf = t.createForOfStatement(
+					undefined,
+					t.createVariableDeclarationList(
+						[
+							t.createVariableDeclaration(
+								t.createArrayBindingPattern([
+									t.createBindingElement(undefined, undefined, key),
+									t.createBindingElement(undefined, undefined, entry),
+								])
+							),
+						],
+						NodeFlags.Const
+					),
+					t.createCallExpression(
+						t.createPropertyAccessExpression(
+							t.createIdentifier('Object'),
+							t.createIdentifier('entries')
+						),
+						undefined,
+						[value]
+					),
+					t.createBlock(
+						[
+							t.createIfStatement(
+								t.createBinaryExpression(
+									entry,
+									t.createToken(SyntaxKind.ExclamationEqualsToken),
+									t.createToken(SyntaxKind.NullKeyword)
+								),
+								t.createBlock(
+									[
+										t.createIfStatement(
+											t.createBinaryExpression(
+												t.createTypeOfExpression(entry),
+												t.createToken(SyntaxKind.EqualsEqualsEqualsToken),
+												t.createStringLiteral('object')
+											),
+											t.createExpressionStatement(recurse),
+											append(path, stringify(entry))
+										),
+									],
+									true
+								)
+							),
+						],
+						true
+					)
+				);
+				const declaration = t.createVariableStatement(
+					undefined,
+					t.createVariableDeclarationList(
+						[
+							t.createVariableDeclaration(
+								t.createIdentifier(addName),
+								undefined,
+								undefined,
+								t.createArrowFunction(
+									undefined,
+									undefined,
+									[
+										t.createParameterDeclaration(
+											undefined,
+											undefined,
+											prefix,
+											undefined,
+											t.createKeywordTypeNode(SyntaxKind.StringKeyword)
+										),
+										t.createParameterDeclaration(
+											undefined,
+											undefined,
+											value,
+											undefined,
+											t.createTypeReferenceNode(t.createIdentifier('Record'), [
+												t.createToken(SyntaxKind.StringKeyword),
+												t.createToken(SyntaxKind.UnknownKeyword),
+											])
+										),
+									],
+									undefined,
+									t.createToken(SyntaxKind.EqualsGreaterThanToken),
+									t.createBlock([forOf], true)
+								)
+							),
+						],
+						NodeFlags.Const
+					)
+				);
+				const invoke = t.createExpressionStatement(
+					t.createCallExpression(t.createIdentifier(addName), undefined, [
+						t.createStringLiteral(parameter.name),
+						t.createAsExpression(
+							id,
+							t.createTypeReferenceNode(t.createIdentifier('Record'), [
+								t.createToken(SyntaxKind.StringKeyword),
+								t.createToken(SyntaxKind.UnknownKeyword),
+							])
+						),
+					])
+				);
+				statements.push(
+					parameter.required
+						? t.createBlock([declaration, invoke], true)
+						: t.createIfStatement(
+								isNotNull(id),
+								t.createBlock([declaration, invoke], true)
+							)
+				);
+				continue;
+			}
 
 			if (isArray) {
 				const explode =

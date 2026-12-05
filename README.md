@@ -414,6 +414,10 @@ export type Pet = {
 | `cookie` | ✅ | Sent as a `Cookie` header |
 | `body` | ✅ | JSON and FormData |
 
+Query arrays support `form`, `spaceDelimited`, and `pipeDelimited` with
+`explode`. `deepObject` parameters serialize nested objects to
+`filter[a]=1&filter[b][c]=2` at any depth.
+
 ### Request Body Formats
 
 | Content-Type | Status |
