@@ -101,6 +101,10 @@ pnpm add -D @moccona/apicodegen
 | `--baseURL` | `-b` | API base URL (default: the spec's first server) | - |
 | `--error-mode` | | Non-2xx handling (`throw` or `result`) | as-is |
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
+| `--include-tags` | | Only generate operations with these comma-separated tags | all |
+| `--exclude-tags` | | Skip operations with these comma-separated tags | none |
+| `--include-paths` | | Only generate paths with these comma-separated prefixes | all |
+| `--exclude-paths` | | Skip paths with these comma-separated prefixes | none |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
 | `--check` | | Exit non-zero if output is out of date; never writes | `false` |
@@ -218,6 +222,23 @@ await getPet({ petId: '1' }, { BearerAuth: 'token' }, { timeout: 5_000 });
   either one alone works.
 - For `axios`, `signal` and `timeout` map to the native axios config.
 
+### Filtering operations
+
+Generate only part of a large spec with tag and path filters:
+
+```bash
+# Only the pets tag, and only /v1 paths
+apicodegen ./openapi.json --include-tags pets --include-paths /v1 -o ./src/api.ts
+
+# Everything except admin endpoints
+apicodegen ./openapi.json --exclude-tags admin --exclude-paths /admin -o ./src/api.ts
+```
+
+Config equivalents are `includeTags`, `excludeTags`, `includePaths`, and
+`excludePaths` (string arrays). Paths match by prefix. With `includeTags`,
+operations that have no tags are skipped; filters combine (include first, then
+exclude).
+
 ### Multi-file output
 
 `--split-by tag` (config `splitBy: 'tag'`, env `APICODEGEN_SPLIT_BY=tag`)
@@ -274,6 +295,10 @@ export default defineConfig({
 | `adaptor` | `'fetch' \| 'axios'` | No | HTTP client (default: `fetch`) |
 | `errorMode` | `'throw' \| 'result'` | No | Non-2xx handling (default: leave response as-is) |
 | `splitBy` | `'tag'` | No | Write `types.ts` + one file per tag next to `output` |
+| `includeTags` | `string[]` | No | Only generate operations carrying one of these tags |
+| `excludeTags` | `string[]` | No | Skip operations carrying one of these tags |
+| `includePaths` | `string[]` | No | Only generate paths starting with one of these prefixes |
+| `excludePaths` | `string[]` | No | Skip paths starting with one of these prefixes |
 | `baseURL` | `string` | No | API base URL |
 | `importClientSource` | `string` | No | Custom client import source |
 | `verbose` | `boolean` | No | Enable verbose logging |

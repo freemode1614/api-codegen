@@ -17,7 +17,7 @@ import {
 	Generator,
 	Provider,
 } from '../core/index.js';
-
+import { filterApis } from './filter.js';
 import { V2 } from './V2.js';
 import { V3 } from './V3.js';
 import { V3_1 } from './V3_1.js';
@@ -181,7 +181,7 @@ export async function codeGen(
 		responses,
 		requestBodies,
 		securitySchemes,
-		apis,
+		apis: filterApis(apis, options),
 	};
 
 	const multi =

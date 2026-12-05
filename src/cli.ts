@@ -25,6 +25,10 @@ interface CLIOptions {
 	watch?: boolean;
 	typeCheck?: boolean;
 	check?: boolean;
+	includeTags?: string;
+	excludeTags?: string;
+	includePaths?: string;
+	excludePaths?: string;
 	verbose?: boolean;
 	config?: string;
 }
@@ -119,6 +123,15 @@ function isRemoteURL(url: string): boolean {
 	return url.startsWith('http://') || url.startsWith('https://');
 }
 
+/** Split a comma-separated CLI value; empty values mean "no filter". */
+function toList(value?: string): string[] | undefined {
+	const items = value
+		?.split(',')
+		.map((item) => item.trim())
+		.filter(Boolean);
+	return items?.length ? items : undefined;
+}
+
 const cli = createCommand('apicodegen');
 
 cli
@@ -141,6 +154,10 @@ cli
 		'--split-by <mode>',
 		'Split output into one file per tag (tag; default: single file)'
 	)
+	.option('--include-tags <tags>', 'Only generate operations with these tags')
+	.option('--exclude-tags <tags>', 'Skip operations with these tags')
+	.option('--include-paths <paths>', 'Only generate paths with these prefixes')
+	.option('--exclude-paths <paths>', 'Skip paths with these prefixes')
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
 	.option(
@@ -165,6 +182,14 @@ cli
 		if (options.adaptor) cliOptions.adaptor = options.adaptor;
 		if (options.errorMode) cliOptions.errorMode = options.errorMode;
 		if (options.splitBy) cliOptions.splitBy = options.splitBy;
+		const includeTags = toList(options.includeTags);
+		if (includeTags) cliOptions.includeTags = includeTags;
+		const excludeTags = toList(options.excludeTags);
+		if (excludeTags) cliOptions.excludeTags = excludeTags;
+		const includePaths = toList(options.includePaths);
+		if (includePaths) cliOptions.includePaths = includePaths;
+		const excludePaths = toList(options.excludePaths);
+		if (excludePaths) cliOptions.excludePaths = excludePaths;
 		if (options.baseURL) cliOptions.baseURL = options.baseURL;
 		if (options.verbose) cliOptions.verbose = options.verbose;
 		if (options.watch) cliOptions.watch = options.watch;

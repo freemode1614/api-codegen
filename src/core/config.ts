@@ -40,6 +40,14 @@ export interface ApicodegenConfig {
 	errorMode?: ErrorMode;
 	/** Split output into one file per tag (default: single file) */
 	splitBy?: SplitBy;
+	/** Keep only operations carrying at least one of these tags */
+	includeTags?: string[];
+	/** Drop operations carrying any of these tags */
+	excludeTags?: string[];
+	/** Keep only paths starting with one of these prefixes */
+	includePaths?: string[];
+	/** Drop paths starting with one of these prefixes */
+	excludePaths?: string[];
 }
 
 /**
@@ -123,7 +131,7 @@ function loadFromEnv(): Partial<ApicodegenConfig> {
 					// else: silently ignore invalid split mode.
 					break;
 				default:
-					config[configKey] = value;
+					(config as Record<string, unknown>)[configKey] = value;
 			}
 		}
 	}
@@ -276,6 +284,20 @@ export function validateConfigShape(config: Partial<ApicodegenConfig>): void {
 	if (config.splitBy !== undefined && config.splitBy !== 'tag') {
 		fail('splitBy', 'tag');
 	}
+	for (const key of [
+		'includeTags',
+		'excludeTags',
+		'includePaths',
+		'excludePaths',
+	] as const) {
+		const value = config[key];
+		if (
+			value !== undefined &&
+			(!Array.isArray(value) || value.some((item) => typeof item !== 'string'))
+		) {
+			fail(key, 'an array of strings');
+		}
+	}
 	if (
 		config.requestOptions !== undefined &&
 		(typeof config.requestOptions !== 'object' ||
@@ -409,6 +431,10 @@ export function configToCLIOptions(
 	if (config.adaptor) options.adaptor = config.adaptor;
 	if (config.errorMode) options.errorMode = config.errorMode;
 	if (config.splitBy) options.splitBy = config.splitBy;
+	if (config.includeTags) options.includeTags = config.includeTags;
+	if (config.excludeTags) options.excludeTags = config.excludeTags;
+	if (config.includePaths) options.includePaths = config.includePaths;
+	if (config.excludePaths) options.excludePaths = config.excludePaths;
 	if (config.baseURL) options.baseURL = config.baseURL;
 	if (config.verbose) options.verbose = config.verbose;
 	if (config.typeCheck) options.typeCheck = config.typeCheck;
@@ -434,5 +460,9 @@ export function toProviderOptions(config: ResolvedConfig) {
 		requestOptions: config.requestOptions,
 		errorMode: config.errorMode,
 		splitBy: config.splitBy,
+		includeTags: config.includeTags,
+		excludeTags: config.excludeTags,
+		includePaths: config.includePaths,
+		excludePaths: config.excludePaths,
 	};
 }

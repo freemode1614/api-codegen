@@ -29,6 +29,14 @@ export type ApiCodeGenPluginOptions = {
 	errorMode?: 'throw' | 'result';
 	/** Split output into one file per tag (default: single file) */
 	splitBy?: 'tag';
+	/** Keep only operations carrying at least one of these tags */
+	includeTags?: string[];
+	/** Drop operations carrying any of these tags */
+	excludeTags?: string[];
+	/** Keep only paths starting with one of these prefixes */
+	includePaths?: string[];
+	/** Drop paths starting with one of these prefixes */
+	excludePaths?: string[];
 	/** Base URL for API endpoints */
 	baseURL?: string;
 	/** Custom client import source path */
@@ -143,6 +151,10 @@ async function generateForOption(option: ApiCodeGenPluginOptions): Promise<{
 			adaptor: config.adaptor,
 			errorMode: config.errorMode,
 			splitBy: config.splitBy,
+			includeTags: config.includeTags,
+			excludeTags: config.excludeTags,
+			includePaths: config.includePaths,
+			excludePaths: config.excludePaths,
 			baseURL: config.baseURL,
 			importClientSource: config.importClientSource,
 		});

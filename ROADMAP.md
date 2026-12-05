@@ -130,7 +130,7 @@
 
 5. **拉取 spec 的 CLI 选项**：新增 `--header "Key: Value"`（可重复）、`--timeout <ms>`、`--insecure`，映射到现有 `requestOptions`；配置文件已支持 `requestOptions`。完成标准：参数解析、合并优先级、远程拉取 mock 测试。
 
-6. **按 tag / path 过滤**：新增 `--include-tags` / `--exclude-tags` 与 `--include-paths` / `--exclude-paths`（逗号分隔，路径按前缀匹配）。同时支持配置文件字段。完成标准：嵌套 tag、无 tag 操作、前缀重叠有测试；未配置时行为不变。
+6. **按 tag / path 过滤**（已完成 2026-12）：新增 `--include-tags` / `--exclude-tags` 与 `--include-paths` / `--exclude-paths`（逗号分隔，路径按前缀匹配）。同时支持配置文件字段 `includeTags` 等。完成标准：嵌套 tag、无 tag 操作、前缀重叠有测试；未配置时行为不变。
 
 7. **请求 / 响应类型分离**：按 `readOnly` / `writeOnly` 生成请求体与响应类型：请求类型去掉 `readOnly` 属性，响应类型去掉 `writeOnly` 属性。优先保证不破坏现有导出名，必要时用 `XxxInput` / `XxxOutput` 别名。完成标准：含读写属性的 fixture 生成可编译且类型正确，现有公开面快照仅在预期处更新。
 
