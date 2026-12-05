@@ -446,6 +446,22 @@ export class Generator {
 		);
 	}
 
+	/** Whether a schema is a primitive text part (not binary, ref, or object). */
+	static isTextSchema(schema: SchemaObject): boolean {
+		if (!schema || (schema as SingleTypeSchemaObject).isRef) return false;
+		if (Generator.isBinarySchema(schema)) return false;
+		if (schema.type === 'array') {
+			const items = (schema as ArrayTypeSchemaObject).items;
+			return items ? Generator.isTextSchema(items) : false;
+		}
+		return (
+			schema.type === NonArraySchemaType.string ||
+			schema.type === NonArraySchemaType.integer ||
+			schema.type === NonArraySchemaType.number ||
+			schema.type === NonArraySchemaType.boolean
+		);
+	}
+
 	static schemaToTypeString(schema: SchemaObject): string {
 		if (schema.type === 'array') {
 			const arraySchema = schema as ArrayTypeSchemaObject;
@@ -1154,26 +1170,52 @@ export class Generator {
 					t.createIdentifier('req'),
 					t.createStringLiteral(key)
 				);
-				const stringValue = Generator.toFormDataCompatibleString(
+				const nonNull = t.createBinaryExpression(
 					accessor,
-					fieldSchema
+					t.createToken(SyntaxKind.ExclamationEqualsToken),
+					t.createToken(SyntaxKind.NullKeyword)
 				);
-				const append = appendValue(key, stringValue);
-				if (required) {
-					statements.push(append);
-				} else {
-					// Skip nullish values.
-					statements.push(
-						t.createIfStatement(
-							t.createBinaryExpression(
-								accessor,
-								t.createToken(SyntaxKind.ExclamationEqualsToken),
-								t.createToken(SyntaxKind.NullKeyword)
-							),
-							t.createBlock([append], true)
+
+				if (fieldSchema.type === ArraySchemaType.array) {
+					// OpenAPI form encoding explodes arrays into repeated keys.
+					const item = t.createIdentifier('item');
+					const loop = t.createForOfStatement(
+						undefined,
+						t.createVariableDeclarationList(
+							[t.createVariableDeclaration(item)],
+							NodeFlags.Const
+						),
+						accessor,
+						t.createBlock(
+							[
+								appendValue(
+									key,
+									Generator.toFormDataCompatibleString(
+										item,
+										(fieldSchema as ArrayTypeSchemaObject).items
+									)
+								),
+							],
+							true
 						)
 					);
+					statements.push(
+						required
+							? loop
+							: t.createIfStatement(nonNull, t.createBlock([loop], true))
+					);
+					continue;
 				}
+
+				const append = appendValue(
+					key,
+					Generator.toFormDataCompatibleString(accessor, fieldSchema)
+				);
+				statements.push(
+					required
+						? append
+						: t.createIfStatement(nonNull, t.createBlock([append], true))
+				);
 			}
 		}
 
@@ -1286,15 +1328,28 @@ export class Generator {
 		const requestSchemaIsBinary =
 			requestBody?.schema && Generator.isBinarySchema(requestBody.schema);
 
+		// A multipart body made only of text parts (no binary, no nested
+		// objects/refs) still needs FormData; otherwise it would send nothing.
+		const multipartParts =
+			requestBody?.schema &&
+			'properties' in requestBody.schema &&
+			requestBody.schema.properties
+				? Object.values(requestBody.schema.properties)
+				: [];
+		const hasOnlyTextParts =
+			multipartParts.length > 0 &&
+			multipartParts.every((part) => Generator.isTextSchema(part));
+
 		let bodyKind: BodyKind = 'none';
 		let bodyContentType: string | undefined;
 
 		if (mediaType === 'multipart/form-data') {
-			// Multipart: any binary/file content in either parameters or
-			// requestBody.schema (3.x style) triggers FormData construction.
+			// Multipart: binary content, form parameters, or a purely textual
+			// schema all trigger FormData construction.
 			if (
 				hasBinaryInParameters ||
 				isRequestBodyContainsBinary ||
+				hasOnlyTextParts ||
 				parametersShouldPutInFormData.length > 0
 			) {
 				bodyKind = 'form-data';

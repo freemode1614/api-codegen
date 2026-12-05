@@ -66,4 +66,80 @@ describe('multipart form-data fields', () => {
 		expect(code).toContain('fd.append("pet", req["pet"])');
 		expect(code).toContain('fd.append("avatar", req["avatar"])');
 	});
+
+	it('sends a text-only multipart body', async () => {
+		const spec = {
+			openapi: '3.0.0',
+			info: { title: 'Upload', version: '1' },
+			paths: {
+				'/upload': {
+					post: {
+						operationId: 'uploadText',
+						requestBody: {
+							content: {
+								'multipart/form-data': {
+									schema: {
+										type: 'object',
+										properties: {
+											name: { type: 'string' },
+											count: { type: 'number' },
+										},
+									},
+								},
+							},
+						},
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+			},
+		};
+		const file = path.join(tmpRoot, 'text.json');
+		await fs.writeFile(file, JSON.stringify(spec));
+
+		const { code } = await codeGen({ docURL: file, output: '' });
+
+		expect(code).toContain('const fd = new FormData()');
+		expect(code).toContain('fd.append("name", req["name"])');
+		expect(code).toContain('fd.append("count", String(req["count"]))');
+		expect(code).toContain('body: fd');
+	});
+
+	it('serializes urlencoded arrays, objects, and booleans', async () => {
+		const spec = {
+			openapi: '3.0.0',
+			info: { title: 'Form', version: '1' },
+			paths: {
+				'/form': {
+					post: {
+						operationId: 'submitForm',
+						requestBody: {
+							content: {
+								'application/x-www-form-urlencoded': {
+									schema: {
+										type: 'object',
+										properties: {
+											tags: { type: 'array', items: { type: 'string' } },
+											meta: { type: 'object' },
+											active: { type: 'boolean' },
+										},
+									},
+								},
+							},
+						},
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+			},
+		};
+		const file = path.join(tmpRoot, 'form.json');
+		await fs.writeFile(file, JSON.stringify(spec));
+
+		const { code } = await codeGen({ docURL: file, output: '' });
+
+		expect(code).toContain('const sp = new URLSearchParams()');
+		expect(code).toMatch(/for \(const item of req\["tags"\]\) \{\s*sp\.append\("tags", String\(item\)\)/);
+		expect(code).toContain('sp.append("meta", JSON.stringify(req["meta"]))');
+		expect(code).toContain('sp.append("active", String(req["active"]))');
+		expect(code).toContain('body: sp');
+	});
 });
