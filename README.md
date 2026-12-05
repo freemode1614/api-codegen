@@ -556,7 +556,7 @@ See [ROADMAP.md](ROADMAP.md) for the detailed, versioned plan:
 - **v0.2.0** - Spec fidelity: YAML, OpenAPI 3.1 schemas, multi-response, parameter serialization
 - **v0.3.0** - Client quality: error contract, auth, external `$ref`, multi-file output
 - **v0.4.0** - Integrations: Vite dev watch, config/CLI DX (done)
-- **v1.0.0** - Stable public API contract, real-spec CI, TS minimum, perf baseline, security review
+- **v1.0.0** - Stable contract plus auto baseURL, deepObject, form-body fixes, `--check`, spec fetch flags, tag/path filters, request/response type split
 
 ---
 
