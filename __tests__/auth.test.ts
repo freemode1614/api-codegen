@@ -1,7 +1,7 @@
+import { exec as execCb } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { exec as execCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createContext, runInContext } from 'node:vm';
 import ts from 'typescript';
@@ -146,7 +146,9 @@ describe('security schemes', () => {
 		expect(code).toContain('Bearer ${String(');
 		expect(code).toContain('X-API-Key');
 		expect(code).toContain('q.append("key", String(auth?.["QueryKey"]))');
-		expect(code).toContain('session=${encodeURIComponent(String(auth?.["CookieAuth"]))}');
+		expect(code).toContain(
+			'session=${encodeURIComponent(String(auth?.["CookieAuth"]))}'
+		);
 		expect(code).toContain('btoa(');
 		expect(code).toContain('.username');
 		expect(code).toContain('.password');
@@ -223,5 +225,31 @@ describe('security schemes', () => {
 		expect(code).toContain('auth?.["api_key"]');
 		expect(code).toMatch(/listPetsUsingGet\(\s*auth\?: AuthOptions/);
 		expect(code).toContain('options?: RequestOptions');
+	});
+
+	it('renames auth, request options, and options on collision', async () => {
+		const code = await generate({
+			...v3spec,
+			paths: {
+				'/collide': {
+					get: {
+						operationId: 'collide',
+						parameters: [
+							{ name: 'auth', in: 'query', schema: { type: 'string' } },
+							{ name: 'options', in: 'query', schema: { type: 'string' } },
+						],
+						responses: { '200': { description: 'ok' } },
+					},
+				},
+			},
+			components: {
+				...v3spec.components,
+				schemas: { ...v3spec.components.schemas, RequestOptions: petSchema },
+			},
+		});
+
+		expect(code).toContain('export type RequestOptions2 =');
+		expect(code).toContain('auth2?: AuthOptions');
+		expect(code).toContain('options2?: RequestOptions2');
 	});
 });

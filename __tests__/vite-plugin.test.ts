@@ -12,9 +12,9 @@ vi.mock('../src/openapi/index.js', () => ({
 	codeGen: vi.fn(),
 }));
 
-import { apiCodeGenPlugin } from '../src/vite-plugin/index.js';
 import { execaCommand } from 'execa';
 import { codeGen } from '../src/openapi/index.js';
+import { apiCodeGenPlugin } from '../src/vite-plugin/index.js';
 
 const mockedExeca = vi.mocked(execaCommand);
 const mockedCodeGen = vi.mocked(codeGen);
@@ -115,7 +115,12 @@ describe('apiCodeGenPlugin', () => {
 		});
 
 		const plugin = apiCodeGenPlugin([
-			{ name: 'a', spec: specPath, output: path.join(tmpRoot, 'out.ts'), typeCheck: false },
+			{
+				name: 'a',
+				spec: specPath,
+				output: path.join(tmpRoot, 'out.ts'),
+				typeCheck: false,
+			},
 		]);
 		const buildStart = (plugin as { buildStart: Function }).buildStart;
 		const context = { addWatchFile: () => {} };
@@ -153,7 +158,12 @@ describe('apiCodeGenPlugin', () => {
 		mockedExeca.mockRejectedValue(new Error('TS1005: syntax error'));
 
 		const plugin = apiCodeGenPlugin([
-			{ name: 'tc', spec: specPath, output: path.join(tmpRoot, 'out.ts'), verbose: true },
+			{
+				name: 'tc',
+				spec: specPath,
+				output: path.join(tmpRoot, 'out.ts'),
+				verbose: true,
+			},
 		]);
 		const buildStart = (plugin as { buildStart: Function }).buildStart;
 		const context = { addWatchFile: () => {} };
@@ -189,7 +199,11 @@ describe('apiCodeGenPlugin', () => {
 		});
 
 		const plugin = apiCodeGenPlugin([
-			{ name: 'remote', spec: 'https://example.com/openapi.json', output: path.join(tmpRoot, 'remote.ts') },
+			{
+				name: 'remote',
+				spec: 'https://example.com/openapi.json',
+				output: path.join(tmpRoot, 'remote.ts'),
+			},
 		]);
 		const buildStart = (plugin as { buildStart: Function }).buildStart;
 		const context = { addWatchFile: () => {} };
@@ -257,10 +271,14 @@ describe('apiCodeGenPlugin', () => {
 		process.chdir(tmpRoot);
 		try {
 			const plugin = apiCodeGenPlugin([
-				{ name: 'rel', spec: './rel.json', output: path.join(tmpRoot, 'rel.ts') },
+				{
+					name: 'rel',
+					spec: './rel.json',
+					output: path.join(tmpRoot, 'rel.ts'),
+				},
 			]);
 			const buildStart = (plugin as { buildStart: Function }).buildStart;
-		const context = { addWatchFile: () => {} };
+			const context = { addWatchFile: () => {} };
 			await buildStart.call(context);
 			expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 			const callArg = mockedCodeGen.mock.calls[0]?.[0];
@@ -304,9 +322,8 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'reload', spec: specPath, typeCheck: false },
 		]);
-		const configureServer = (
-			plugin as { configureServer: Function }
-		).configureServer;
+		const configureServer = (plugin as { configureServer: Function })
+			.configureServer;
 		const watcher = Object.assign(new EventEmitter(), { add: vi.fn() });
 		const send = vi.fn();
 		configureServer({ watcher, ws: { send } });
@@ -364,5 +381,79 @@ describe('apiCodeGenPlugin', () => {
 
 		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(2);
+	});
+
+	it('records the vite command in the config hook', () => {
+		const plugin = apiCodeGenPlugin([
+			{ name: 'cfg', spec: path.join(tmpRoot, 's.json') },
+		]);
+		const config = (plugin as { config: Function }).config;
+
+		expect(config({}, { command: 'serve' })).toEqual({});
+		expect(config({}, undefined)).toEqual({});
+	});
+
+	it('does not watch remote specs', () => {
+		const plugin = apiCodeGenPlugin([
+			{
+				name: 'remote-watch',
+				spec: 'https://example.com/openapi.json',
+				typeCheck: false,
+			},
+		]);
+		const configureServer = (plugin as { configureServer: Function })
+			.configureServer;
+		const watcher = Object.assign(new EventEmitter(), { add: vi.fn() });
+
+		configureServer({ watcher, ws: { send: vi.fn() } });
+		expect(watcher.add).not.toHaveBeenCalled();
+	});
+
+	it('ignores watcher events for other files', async () => {
+		const specPath = path.join(tmpRoot, 'watched.json');
+		await fs.writeFile(specPath, '{}');
+		const plugin = apiCodeGenPlugin([
+			{ name: 'only-spec', spec: specPath, typeCheck: false },
+		]);
+		const configureServer = (plugin as { configureServer: Function })
+			.configureServer;
+		const watcher = Object.assign(new EventEmitter(), { add: vi.fn() });
+		const send = vi.fn();
+		configureServer({ watcher, ws: { send } });
+
+		watcher.emit('change', path.join(tmpRoot, 'other.json'));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(mockedCodeGen).not.toHaveBeenCalled();
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('writes split output files when codeGen returns files', async () => {
+		const specPath = path.join(tmpRoot, 'split.json');
+		await fs.writeFile(specPath, '{}');
+		mockedCodeGen.mockResolvedValue({
+			code: "export * from './pets.js';",
+			files: {
+				'pets.ts': 'export const pets = 1;',
+				'index.ts': "export * from './pets.js';",
+			},
+			stats: { endpoints: 1, schemas: 0, duration: 1 },
+		});
+
+		const outDir = path.join(tmpRoot, 'split-out');
+		const plugin = apiCodeGenPlugin([
+			{
+				name: 'split',
+				spec: specPath,
+				output: path.join(outDir, 'index.ts'),
+				typeCheck: false,
+			},
+		]);
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		await buildStart.call({ addWatchFile: () => {} });
+
+		expect(await fs.readFile(path.join(outDir, 'pets.ts'), 'utf8')).toBe(
+			'export const pets = 1;'
+		);
 	});
 });

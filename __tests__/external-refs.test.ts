@@ -254,4 +254,166 @@ describe('external $refs', () => {
 			codeGen({ docURL: 'https://example.com/spec.json', output: '' })
 		).rejects.toThrow(/Refusing to resolve external \$ref/);
 	});
+
+	it('bundles V2 external definitions, parameters, and responses', async () => {
+		const extra = {
+			definitions: {
+				Pet: { type: 'object', properties: { name: { type: 'string' } } },
+			},
+			parameters: {
+				Page: { name: 'page', in: 'query', type: 'integer' },
+			},
+			responses: {
+				Err: { description: 'err', schema: { type: 'object' } },
+			},
+		};
+		await fs.writeFile(
+			path.join(tmpRoot, 'v2extra.json'),
+			JSON.stringify(extra)
+		);
+		await fs.writeFile(
+			path.join(tmpRoot, 'root-v2.json'),
+			JSON.stringify({
+				swagger: '2.0',
+				info: { title: 'v2 refs', version: '1' },
+				paths: {
+					'/pets': {
+						get: {
+							operationId: 'listPets',
+							parameters: [{ $ref: './v2extra.json#/parameters/Page' }],
+							responses: {
+								'200': {
+									description: 'ok',
+									schema: { $ref: './v2extra.json#/definitions/Pet' },
+								},
+								'400': { $ref: './v2extra.json#/responses/Err' },
+							},
+						},
+					},
+				},
+			})
+		);
+
+		const { code } = await codeGen({
+			docURL: path.join(tmpRoot, 'root-v2.json'),
+			output: '',
+		});
+
+		expect(code).toContain('export type Pet =');
+		expect(code).toContain('page?: number');
+		expect(code).toContain('listPetsUsingGet(');
+	});
+
+	it('bundles V3 external request bodies and responses', async () => {
+		await fs.writeFile(
+			path.join(tmpRoot, 'v3parts.json'),
+			JSON.stringify({
+				components: {
+					requestBodies: {
+						Body: {
+							content: {
+								'application/json': {
+									schema: {
+										type: 'object',
+										properties: { name: { type: 'string' } },
+									},
+								},
+							},
+						},
+					},
+					responses: {
+						Err: {
+							description: 'err',
+							content: { 'application/json': { schema: { type: 'object' } } },
+						},
+					},
+				},
+			})
+		);
+		await fs.writeFile(
+			path.join(tmpRoot, 'root-v3.json'),
+			JSON.stringify({
+				openapi: '3.0.0',
+				info: { title: 'v3 refs', version: '1' },
+				paths: {
+					'/things': {
+						post: {
+							operationId: 'createThing',
+							requestBody: {
+								$ref: './v3parts.json#/components/requestBodies/Body',
+							},
+							responses: {
+								'400': { $ref: './v3parts.json#/components/responses/Err' },
+							},
+						},
+					},
+				},
+			})
+		);
+
+		const { code } = await codeGen({
+			docURL: path.join(tmpRoot, 'root-v3.json'),
+			output: '',
+		});
+
+		expect(code).toContain('createThingUsingPost(');
+		expect(code).toContain('name?: string');
+	});
+
+	it('loads a shared external document once and handles unknown pointers', async () => {
+		const calls: string[] = [];
+		mockedRequest.mockImplementation((async (url: string) => {
+			calls.push(url);
+			return {
+				statusCode: 200,
+				body: {
+					text: async () =>
+						JSON.stringify({
+							A: { type: 'object', properties: { a: { type: 'string' } } },
+							B: { type: 'object', properties: { b: { type: 'string' } } },
+						}),
+				},
+			};
+		}) as never);
+
+		await fs.writeFile(
+			path.join(tmpRoot, 'root-shared.json'),
+			JSON.stringify({
+				openapi: '3.0.0',
+				info: { title: 'shared', version: '1' },
+				components: {
+					schemas: {
+						Root: {
+							type: 'object',
+							properties: {
+								a: { $ref: 'https://example.com/shared.yaml#/A' },
+								b: { $ref: 'https://example.com/shared.yaml#/B' },
+								missing: {
+									$ref: 'https://example.com/shared.yaml#/A/type/nope',
+								},
+							},
+						},
+					},
+				},
+				paths: {},
+			})
+		);
+
+		const { code } = await codeGen({
+			docURL: path.join(tmpRoot, 'root-shared.json'),
+			output: '',
+		});
+
+		// One fetch for both fragments, and the bad pointer falls back to unknown.
+		expect(calls).toEqual(['https://example.com/shared.yaml']);
+		expect(code).toContain('export type A =');
+		expect(code).toContain('export type B =');
+		expect(code).toContain('missing?: Unknown;');
+	});
+
+	it('reports unreadable local spec paths', async () => {
+		await expect(codeGen({ docURL: tmpRoot, output: '' })).rejects.toThrow(
+			/Failed to read OpenAPI spec/
+		);
+	});
 });

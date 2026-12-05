@@ -1,16 +1,16 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import path from 'node:path';
 import fs from 'fs-extra';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ApicodegenConfig, ResolvedConfig } from '../src/core/config.js';
 import {
+	configToCLIOptions,
 	loadConfig,
 	loadConfigs,
 	mergeConfigs,
+	toProviderOptions,
 	validateConfig,
 	validateConfigShape,
-	toProviderOptions,
-	configToCLIOptions,
 } from '../src/core/config.js';
-import type { ApicodegenConfig, ResolvedConfig } from '../src/core/config.js';
 
 const TEST_DIR = path.join(process.cwd(), '.test-temp-config');
 
@@ -418,9 +418,13 @@ describe('config', () => {
 		});
 
 		it('forwards watch=true but not watch=false', () => {
-			const on = configToCLIOptions({ watch: true } as ApicodegenConfig);
+			const on = configToCLIOptions({
+				watch: true,
+				typeCheck: true,
+			} as ApicodegenConfig);
 			const off = configToCLIOptions({ watch: false } as ApicodegenConfig);
 			expect(on.watch).toBe(true);
+			expect(on.typeCheck).toBe(true);
 			expect('watch' in off).toBe(false);
 		});
 
@@ -515,6 +519,33 @@ describe('config', () => {
 					adaptor: 'curl',
 				} as unknown as Partial<ApicodegenConfig>)
 			).toThrow(/adaptor/);
+		});
+
+		it('rejects invalid output, boolean, errorMode, and requestOptions fields', () => {
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					output: 1,
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/output/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					verbose: 'yes',
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/verbose/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					errorMode: 'ignore',
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/errorMode/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					requestOptions: [],
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/requestOptions/);
 		});
 	});
 
