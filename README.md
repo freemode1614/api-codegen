@@ -363,6 +363,8 @@ export default defineConfig({
         spec: './openapi.json',
         output: './src/api/generated.ts',
         adaptor: 'axios',
+        // Keep generated paths relative so the instance baseURL applies.
+        baseURL: '',
         importClientSource: `import { apiClient as axios } from '@/lib/api-client';`,
       },
     ]),
@@ -391,18 +393,42 @@ shape, and the generated code calls a fixed identifier:
 | `fetch` | `fetch(url, init)` | `fetch` (global by default) |
 | `axios` | `axios<T>(url, config)` | `axios` |
 
-To use your own client, pass `importClientSource` (CLI `--importClientSource`).
-The line is prepended verbatim, so import your client **under that identifier**:
+**Recommended: a configured axios instance.** Put `baseURL`, timeout,
+interceptors and auth on the instance, then import it under the `axios` name:
+
+```typescript
+// src/lib/api-client.ts
+import axios from 'axios';
+
+export const apiClient = axios.create({
+  baseURL: 'https://api.example.com',
+  timeout: 10_000,
+});
+```
+
+```typescript
+// apicodegen.config.ts
+export default {
+  spec: './openapi.json',
+  output: './src/api.ts',
+  adaptor: 'axios',
+  // Keep generated paths relative so the instance owns the origin.
+  baseURL: '',
+  importClientSource: "import { apiClient as axios } from './lib/api-client'",
+};
+```
+
+If you just want the axios package default, a bare import works too:
 
 ```bash
 apicodegen ./openapi.json -a axios \
   --importClientSource "import axios from 'axios'" \
   -o ./src/api.ts
-
-apicodegen ./openapi.json -a axios \
-  --importClientSource "import { apiClient as axios } from './client'" \
-  -o ./src/api.ts
 ```
+
+The CLI otherwise uses the spec's `servers[0].url` as the base, so use a config
+file when you want relative paths and an instance-owned `baseURL`. An absolute
+`servers[0].url` (or an explicit `baseURL`) overrides the instance `baseURL`.
 
 The imported value must satisfy the adaptor's contract:
 
