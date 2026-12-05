@@ -181,7 +181,10 @@ cli
 	)
 	.option('--typecheck', 'Type-check generated output')
 	.option('-v, --verbose', 'Enable verbose logging')
-	.option('--importClientSource <path>', 'Custom client import source path')
+	.option(
+		'--importClientSource <source>',
+		'Import line prepended to the output (required for the axios adaptor)'
+	)
 	.action(async (specArg: string | undefined, options: CLIOptions) => {
 		logger.banner(version);
 
