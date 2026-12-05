@@ -85,6 +85,10 @@ export interface SingleTypeSchemaObject {
 	oneOf?: SchemaObject[];
 	properties?: Record<string, SchemaObject>;
 	readonly?: boolean;
+	/** Present in requests only; omitted from generated response types (OpenAPI `writeOnly`). */
+	writeOnly?: boolean;
+	/** Present in responses only; omitted from generated request types (OpenAPI `readOnly`). */
+	readOnly?: boolean;
 	required?: string[] | boolean;
 	ref?: string;
 	isRef?: boolean;

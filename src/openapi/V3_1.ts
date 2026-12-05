@@ -323,6 +323,8 @@ export class V3_1 {
 				discriminator,
 				enum: enum_,
 				format: format as unknown as SchemaFormatType,
+				readOnly: schema.readOnly,
+				writeOnly: schema.writeOnly,
 				allOf: allOf?.map((s) =>
 					Base.isRef(s)
 						? {
