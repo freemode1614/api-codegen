@@ -9,6 +9,7 @@ import {
 	isApicodegenError,
 	wrapError,
 } from '../core/errors.js';
+import { runTypeCheck } from '../core/typecheck.js';
 import { type CodeGenResult, codeGen } from '../openapi/index.js';
 import { CodegenCache } from './cache.js';
 
@@ -50,26 +51,6 @@ export type ApiCodeGenPluginOptions = {
 };
 
 /**
- * Run TypeScript type checking on generated file
- */
-async function runTypeCheck(filePath: string): Promise<string[]> {
-	const { execaCommand } = await import('execa');
-	const errors: string[] = [];
-
-	try {
-		await execaCommand(`npx tsc ${filePath} --noEmit`, {
-			shell: true,
-		});
-	} catch (error) {
-		if (error instanceof Error) {
-			errors.push(error.message);
-		}
-	}
-
-	return errors;
-}
-
-/**
  * Validate spec path exists
  */
 async function validateSpecPath(specPath: string): Promise<void> {
@@ -87,6 +68,17 @@ async function validateSpecPath(specPath: string): Promise<void> {
 	if (!exists) {
 		throw createErrors.specNotFound(absolutePath);
 	}
+}
+
+/** Resolve a local spec to an absolute path; remote specs return null. */
+function toWatchPath(spec: string | undefined): string | null {
+	if (!spec || spec.startsWith('http://') || spec.startsWith('https://')) {
+		return null;
+	}
+	const filePath = spec.replace(/^file:\/\//, '');
+	return path.isAbsolute(filePath)
+		? filePath
+		: path.resolve(process.cwd(), filePath);
 }
 
 /**
@@ -285,75 +277,106 @@ export function apiCodeGenPlugin(
 		return { name: PLUGIN_NAME };
 	}
 
-	return {
-		name: PLUGIN_NAME,
+	let mode = 'unknown';
+	const watched = new Set<string>();
 
-		async config(_config, env) {
-			console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
-			console.log(`\x1b[1m\x1b[36mAPI Code Gen\x1b[0m`);
-			console.log(`\x1b[90mMode:\x1b[0m ${env?.command || 'unknown'}`);
-			console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
+	const printResults = (
+		results: Awaited<ReturnType<typeof generateForOption>>[]
+	): void => {
+		console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
+		console.log(`\x1b[1m\x1b[36mAPI Code Gen\x1b[0m`);
+		console.log(`\x1b[90mMode:\x1b[0m ${mode}`);
+		console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
 
-			const results = await Promise.all(options.map(generateForOption));
-			const successCount = results.filter((r) => r.success).length;
-			const failCount = options.length - successCount;
+		const successCount = results.filter((r) => r.success).length;
+		const failCount = results.length - successCount;
 
-			console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
-
-			for (const result of results) {
-				if (result.success) {
-					const { name, output, stats, cached } = result;
-					if (stats) {
-						const cachedTag = cached ? ' \x1b[90m[cached]\x1b[0m' : '';
-						console.log(
-							`\x1b[32m✓\x1b[0m ${name} → ${output} (${stats.endpoints} endpoints, ${stats.schemas} schemas) ${stats.duration}ms${cachedTag}`
-						);
-					} else {
-						console.log(`\x1b[32m✓\x1b[0m ${name} → ${output || 'N/A'}`);
-					}
+		for (const result of results) {
+			if (result.success) {
+				const { name, output, stats, cached } = result;
+				if (stats) {
+					const cachedTag = cached ? ' \x1b[90m[cached]\x1b[0m' : '';
+					console.log(
+						`\x1b[32m✓\x1b[0m ${name} → ${output} (${stats.endpoints} endpoints, ${stats.schemas} schemas) ${stats.duration}ms${cachedTag}`
+					);
 				} else {
-					const { name, error } = result;
-					if (isApicodegenError(error)) {
-						console.log(`\x1b[31m✗\x1b[0m ${name}`);
-						console.log(`\x1b[90m${formatError(error, true)}\x1b[0m`);
-					} else {
-						const wrapped = wrapError(error!, {
+					console.log(`\x1b[32m✓\x1b[0m ${name} → ${output || 'N/A'}`);
+				}
+			} else {
+				const { name, error } = result;
+				const wrapped = isApicodegenError(error)
+					? error
+					: wrapError(error, {
 							code: 'E_GENERATION_FAILED',
 							message: `Failed to generate API "${name}"`,
 						});
-						console.log(`\x1b[31m✗\x1b[0m ${name}`);
-						console.log(`\x1b[90m${formatError(wrapped, true)}\x1b[0m`);
-					}
-				}
+				console.log(`\x1b[31m✗\x1b[0m ${name}`);
+				console.log(`\x1b[90m${formatError(wrapped, true)}\x1b[0m`);
 			}
+		}
 
-			console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
+		console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
 
-			const totalDuration = results.reduce(
-				(sum, r) => sum + (r.stats?.duration || 0),
-				0
+		const totalDuration = results.reduce(
+			(sum, r) => sum + (r.stats?.duration || 0),
+			0
+		);
+		const totalEndpoints = results.reduce(
+			(sum, r) => sum + (r.stats?.endpoints || 0),
+			0
+		);
+		const totalSchemas = results.reduce(
+			(sum, r) => sum + (r.stats?.schemas || 0),
+			0
+		);
+
+		if (failCount === 0) {
+			console.log(
+				`\x1b[32m✓\x1b[0m API Code Gen - Complete (\x1b[90m${successCount}/${results.length} succeeded\x1b[0m, ${totalEndpoints} endpoints, ${totalSchemas} schemas, ${totalDuration}ms\x1b[0m)`
 			);
-			const totalEndpoints = results.reduce(
-				(sum, r) => sum + (r.stats?.endpoints || 0),
-				0
+		} else {
+			console.log(
+				`\x1b[33m⚠\x1b[0m API Code Gen - Complete (\x1b[90m${successCount} succeeded, ${failCount} failed\x1b[0m, ${totalEndpoints} endpoints, ${totalSchemas} schemas, ${totalDuration}ms\x1b[0m)`
 			);
-			const totalSchemas = results.reduce(
-				(sum, r) => sum + (r.stats?.schemas || 0),
-				0
-			);
+		}
+		console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
+	};
 
-			if (failCount === 0) {
-				console.log(
-					`\x1b[32m✓\x1b[0m API Code Gen - Complete (\x1b[90m${successCount}/${options.length} succeeded\x1b[0m, ${totalEndpoints} endpoints, ${totalSchemas} schemas, ${totalDuration}ms\x1b[0m)`
-				);
-			} else {
-				console.log(
-					`\x1b[33m⚠\x1b[0m API Code Gen - Complete (\x1b[90m${successCount} succeeded, ${failCount} failed\x1b[0m, ${totalEndpoints} endpoints, ${totalSchemas} schemas, ${totalDuration}ms\x1b[0m)`
-				);
-			}
-			console.log(`\x1b[1m\x1b[36m${'─'.repeat(50)}\x1b[0m`);
+	const regenerate = async (option: ApiCodeGenPluginOptions) => {
+		const result = await generateForOption(option);
+		printResults([result]);
+	};
 
+	return {
+		name: PLUGIN_NAME,
+
+		config(_config, env) {
+			mode = env?.command || 'unknown';
 			return {};
+		},
+
+		async buildStart(this: { addWatchFile: (file: string) => void }) {
+			for (const option of options) {
+				const specPath = toWatchPath(option.spec);
+				if (specPath) this.addWatchFile(specPath);
+			}
+			printResults(await Promise.all(options.map(generateForOption)));
+		},
+
+		configureServer(server) {
+			for (const option of options) {
+				const specPath = toWatchPath(option.spec);
+				if (!specPath || watched.has(specPath)) continue;
+				watched.add(specPath);
+				server.watcher.add(specPath);
+				const onChange = async (changed: string) => {
+					if (path.resolve(changed) !== path.resolve(specPath)) return;
+					await regenerate(option);
+					server.ws.send({ type: 'full-reload' });
+				};
+				server.watcher.on('change', onChange);
+				server.watcher.on('add', onChange);
+			}
 		},
 	};
 }

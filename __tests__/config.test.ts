@@ -3,8 +3,10 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import {
 	loadConfig,
+	loadConfigs,
 	mergeConfigs,
 	validateConfig,
+	validateConfigShape,
 	toProviderOptions,
 	configToCLIOptions,
 } from '../src/core/config.js';
@@ -441,6 +443,78 @@ describe('config', () => {
 				watch: undefined,
 			} as unknown as ApicodegenConfig);
 			expect(result).toEqual({});
+		});
+	});
+
+	describe('multi-spec and TypeScript configs', () => {
+		it('loads apicodegen.config.ts via native type stripping', async () => {
+			await fs.writeFile(
+				path.join(TEST_DIR, 'apicodegen.config.ts'),
+				"export default { spec: './ts-spec.json', output: './ts-out.ts' };\n"
+			);
+
+			const config = await loadConfig({ cwd: TEST_DIR });
+
+			expect(config.spec).toBe('./ts-spec.json');
+			expect(config.output).toBe('./ts-out.ts');
+		});
+
+		it('loads every entry from a specs array and inherits top-level defaults', async () => {
+			await fs.writeJson(path.join(TEST_DIR, 'apicodegen.config.json'), {
+				output: './shared.ts',
+				specs: [
+					{ spec: './a.json' },
+					{ spec: './b.json', name: 'second', output: './b.ts' },
+				],
+			});
+
+			const configs = await loadConfigs({ cwd: TEST_DIR });
+
+			expect(configs).toHaveLength(2);
+			expect(configs[0]).toMatchObject({
+				spec: './a.json',
+				output: './shared.ts',
+				name: './a.json',
+			});
+			expect(configs[1]).toMatchObject({
+				spec: './b.json',
+				output: './b.ts',
+				name: 'second',
+			});
+		});
+
+		it('ignores --spec/--output overrides when a config defines multiple specs', async () => {
+			await fs.writeJson(path.join(TEST_DIR, 'apicodegen.config.json'), {
+				specs: [{ spec: './a.json' }, { spec: './b.json' }],
+			});
+
+			const configs = await loadConfigs({
+				cwd: TEST_DIR,
+				cliOptions: { spec: './cli.json', output: './cli.ts', verbose: true },
+			});
+
+			expect(configs.map((c) => c.spec)).toEqual(['./a.json', './b.json']);
+			expect(configs.every((c) => c.verbose)).toBe(true);
+		});
+	});
+
+	describe('validateConfigShape', () => {
+		it('rejects wrong field types with the field name', () => {
+			expect(() =>
+				validateConfigShape({ spec: 1 } as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/spec/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					splitBy: 'path',
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/splitBy/);
+			expect(() =>
+				validateConfigShape({
+					spec: 'x',
+					adaptor: 'curl',
+				} as unknown as Partial<ApicodegenConfig>)
+			).toThrow(/adaptor/);
 		});
 	});
 

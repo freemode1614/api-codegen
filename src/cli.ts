@@ -4,8 +4,9 @@ import path from 'node:path';
 import { createCommand } from 'commander';
 import fs from 'fs-extra';
 import * as packageJson from '../package.json' with { type: 'json' };
-import { loadConfig, toProviderOptions } from './core/config.js';
+import { loadConfigs, toProviderOptions } from './core/config.js';
 import { createErrors, isApicodegenError, wrapError } from './core/errors.js';
+import { runTypeCheck } from './core/typecheck.js';
 import { codeGen } from './openapi/index.js';
 
 const version = packageJson.default.version;
@@ -21,12 +22,14 @@ interface CLIOptions {
 	baseURL?: string;
 	importClientSource?: string;
 	watch?: boolean;
+	typeCheck?: boolean;
 	verbose?: boolean;
 	config?: string;
 }
 
 async function watchAndGenerate(
-	options: Parameters<typeof codeGen>[0]
+	options: Parameters<typeof codeGen>[0],
+	typeCheck: boolean
 ): Promise<fs.FSWatcher> {
 	const generate = async () => {
 		try {
@@ -35,6 +38,7 @@ async function watchAndGenerate(
 			logger.success(
 				`Regenerated ${options.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
 			);
+			await checkOutput(options.output, typeCheck);
 		} catch (error) {
 			logger.error(error, true);
 		}
@@ -44,6 +48,9 @@ async function watchAndGenerate(
 	const dir = path.dirname(
 		path.isAbsolute(specPath) ? specPath : path.resolve(process.cwd(), specPath)
 	);
+
+	// Watch mode must still produce the first build before waiting.
+	await generate();
 
 	const watcher: fs.FSWatcher = fs.watch(
 		dir,
@@ -57,6 +64,18 @@ async function watchAndGenerate(
 	);
 
 	return watcher;
+}
+
+async function checkOutput(
+	output: string | undefined,
+	enabled: boolean | undefined
+): Promise<void> {
+	if (!enabled || !output) return;
+	const errors = await runTypeCheck(output);
+	if (errors.length > 0) {
+		logger.warn(`Type check failed for ${output}`);
+		for (const error of errors) logger.warn(`  ${error}`);
+	}
 }
 
 function resolveDocURL(docURL: string, baseURL?: string): string {
@@ -122,6 +141,7 @@ cli
 	)
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
+	.option('--typecheck', 'Type-check generated output')
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option('--importClientSource <path>', 'Custom client import source path')
 	.action(async (specArg: string | undefined, options: CLIOptions) => {
@@ -142,6 +162,7 @@ cli
 		if (options.baseURL) cliOptions.baseURL = options.baseURL;
 		if (options.verbose) cliOptions.verbose = options.verbose;
 		if (options.watch) cliOptions.watch = options.watch;
+		if (options.typeCheck) cliOptions.typeCheck = options.typeCheck;
 		if (options.importClientSource)
 			cliOptions.importClientSource = options.importClientSource;
 
@@ -150,56 +171,51 @@ cli
 		}
 
 		try {
-			const config = await loadConfig({
+			const configs = await loadConfigs({
 				cwd: process.cwd(),
 				configFile: options.config,
 				cliOptions,
 			});
 
-			await validateSpecPath(config.spec);
+			const watchers: fs.FSWatcher[] = [];
 
-			const resolvedDocURL = resolveDocURL(config.spec, config.baseURL);
+			for (const config of configs) {
+				await validateSpecPath(config.spec);
 
-			const codeGenOptions = {
-				...toProviderOptions(config),
-				docURL: resolvedDocURL,
-			};
+				const resolvedDocURL = resolveDocURL(config.spec, config.baseURL);
 
-			if (config.watch) {
-				logger.watching('Watching for changes...');
+				const codeGenOptions = {
+					...toProviderOptions(config),
+					docURL: resolvedDocURL,
+				};
 
-				const watchPatterns: string[] = [];
-				if (!resolvedDocURL.startsWith('http')) {
-					const docPath = resolvedDocURL.replace(/^file:\/\//, '');
-					const dir = path.dirname(docPath);
-					watchPatterns.push(
-						`${dir}/**/*.json`,
-						`${dir}/**/*.yaml`,
-						`${dir}/**/*.yml`
+				if (config.watch) {
+					logger.watching(`Watching ${config.name} for changes...`);
+					watchers.push(
+						await watchAndGenerate(codeGenOptions, !!config.typeCheck)
 					);
+				} else {
+					if (isRemoteURL(resolvedDocURL)) {
+						logger.loading(`Fetching spec from ${resolvedDocURL}...`);
+					}
+					const result = await codeGen(codeGenOptions);
+					const { endpoints, schemas, duration } = result.stats;
+					logger.success(
+						`Generated ${config.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
+					);
+					await checkOutput(config.output, config.typeCheck);
 				}
+			}
 
-				const watcher = await watchAndGenerate(codeGenOptions);
-
+			if (watchers.length > 0) {
 				const shutdown = async () => {
 					logger.shutdown();
-					if (watcher) {
-						await watcher.close();
-					}
+					await Promise.all(watchers.map((watcher) => watcher.close()));
 					process.exit(0);
 				};
 
 				process.on('SIGINT', shutdown);
 				process.on('SIGTERM', shutdown);
-			} else {
-				if (isRemoteURL(resolvedDocURL)) {
-					logger.loading(`Fetching spec from ${resolvedDocURL}...`);
-				}
-				const result = await codeGen(codeGenOptions);
-				const { endpoints, schemas, duration } = result.stats;
-				logger.success(
-					`Generated ${config.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
-				);
 			}
 		} catch (error) {
 			if (isApicodegenError(error)) {

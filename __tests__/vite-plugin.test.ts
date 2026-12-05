@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,16 +46,18 @@ describe('apiCodeGenPlugin', () => {
 		expect(plugin).toEqual({ name: 'api-code-gen' });
 	});
 
-	it('returns a vite plugin object with a config hook for valid options', () => {
+	it('returns a vite plugin object with generation hooks for valid options', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'my-api', spec: './openapi.json' },
 		]);
 
 		expect(plugin).toMatchObject({ name: 'api-code-gen' });
-		expect(typeof (plugin as { config?: unknown }).config).toBe('function');
+		const hooks = plugin as { buildStart?: unknown; configureServer?: unknown };
+		expect(typeof hooks.buildStart).toBe('function');
+		expect(typeof hooks.configureServer).toBe('function');
 	});
 
-	it('runs code generation for each configured option during config()', async () => {
+	it('runs code generation for each configured option during buildStart()', async () => {
 		const specPath = path.join(tmpRoot, 'spec.json');
 		await fs.writeFile(specPath, '{}');
 		const outputPath = path.join(tmpRoot, 'out.ts');
@@ -68,9 +71,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'a', spec: specPath, output: outputPath, typeCheck: true },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 		expect(mockedExeca).toHaveBeenCalledTimes(1); // type check ran
@@ -91,9 +95,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'nested', spec: specPath, output: outputPath },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 
 		await expect(fs.readFile(outputPath, 'utf8')).resolves.toBe(
 			'export const nested = true;'
@@ -112,9 +117,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'a', spec: specPath, output: path.join(tmpRoot, 'out.ts'), typeCheck: false },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 
 		expect(mockedExeca).not.toHaveBeenCalled();
 	});
@@ -128,10 +134,11 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'broken', spec: specPath, output: path.join(tmpRoot, 'out.ts') },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
 		// Must not throw — failure is collected into the result object
-		await expect(configHook({}, { command: 'build' })).resolves.toBeDefined();
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 	});
 
@@ -148,9 +155,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'tc', spec: specPath, output: path.join(tmpRoot, 'out.ts'), verbose: true },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await expect(configHook({}, { command: 'build' })).resolves.toBeDefined();
+		await buildStart.call(context);
 		expect(mockedExeca).toHaveBeenCalledTimes(1);
 	});
 
@@ -168,9 +176,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'weird', spec: specPath, output: path.join(tmpRoot, 'out.ts') },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await expect(configHook({}, { command: 'build' })).resolves.toBeDefined();
+		await buildStart.call(context);
 	});
 
 	it('accepts URL specs without checking the filesystem', async () => {
@@ -182,9 +191,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'remote', spec: 'https://example.com/openapi.json', output: path.join(tmpRoot, 'remote.ts') },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 		const callArg = mockedCodeGen.mock.calls[0]?.[0];
@@ -210,9 +220,10 @@ describe('apiCodeGenPlugin', () => {
 				output: path.join(tmpRoot, 'fileurl.ts'),
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 	});
 
@@ -224,10 +235,11 @@ describe('apiCodeGenPlugin', () => {
 				output: path.join(tmpRoot, 'missing.ts'),
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
 		// Failure is caught and turned into result.error; the hook still resolves
-		await expect(configHook({}, { command: 'build' })).resolves.toBeDefined();
+		await buildStart.call(context);
 		expect(mockedCodeGen).not.toHaveBeenCalled();
 	});
 
@@ -247,8 +259,9 @@ describe('apiCodeGenPlugin', () => {
 			const plugin = apiCodeGenPlugin([
 				{ name: 'rel', spec: './rel.json', output: path.join(tmpRoot, 'rel.ts') },
 			]);
-			const configHook = (plugin as { config: Function }).config;
-			await configHook({}, { command: 'build' });
+			const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
+			await buildStart.call(context);
 			expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 			const callArg = mockedCodeGen.mock.calls[0]?.[0];
 			// Relative path gets resolved to absolute (no file:// wrapper)
@@ -259,6 +272,50 @@ describe('apiCodeGenPlugin', () => {
 		} finally {
 			process.chdir(originalCwd);
 		}
+	});
+
+	it('registers local specs with the rollup watcher', async () => {
+		const specPath = path.join(tmpRoot, 'watch.json');
+		await fs.writeFile(specPath, '{}');
+		mockedCodeGen.mockResolvedValue({
+			code: 'export const watched = true;',
+			stats: { endpoints: 0, schemas: 0, duration: 0 },
+		});
+
+		const plugin = apiCodeGenPlugin([
+			{ name: 'watch', spec: specPath, typeCheck: false },
+		]);
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const addWatchFile = vi.fn();
+
+		await buildStart.call({ addWatchFile });
+
+		expect(addWatchFile).toHaveBeenCalledWith(specPath);
+	});
+
+	it('regenerates and reloads when the watched spec changes', async () => {
+		const specPath = path.join(tmpRoot, 'reload.json');
+		await fs.writeFile(specPath, '{}');
+		mockedCodeGen.mockResolvedValue({
+			code: 'export const reloaded = true;',
+			stats: { endpoints: 0, schemas: 0, duration: 0 },
+		});
+
+		const plugin = apiCodeGenPlugin([
+			{ name: 'reload', spec: specPath, typeCheck: false },
+		]);
+		const configureServer = (
+			plugin as { configureServer: Function }
+		).configureServer;
+		const watcher = Object.assign(new EventEmitter(), { add: vi.fn() });
+		const send = vi.fn();
+		configureServer({ watcher, ws: { send } });
+
+		expect(watcher.add).toHaveBeenCalledWith(specPath);
+		watcher.emit('change', specPath);
+		await vi.waitFor(() => expect(send).toHaveBeenCalled());
+		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
+		expect(send).toHaveBeenCalledWith({ type: 'full-reload' });
 	});
 
 	it('skips file writing when output is not provided', async () => {
@@ -273,9 +330,10 @@ describe('apiCodeGenPlugin', () => {
 		const plugin = apiCodeGenPlugin([
 			{ name: 'no-output', spec: specPath, typeCheck: false },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await expect(configHook({}, { command: 'build' })).resolves.toBeDefined();
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 		// typeCheck runs only when output exists, so execa should NOT be called
 		expect(mockedExeca).not.toHaveBeenCalled();
@@ -301,10 +359,10 @@ describe('apiCodeGenPlugin', () => {
 			{ name: 'one', spec: specPath1, output: path.join(tmpRoot, 'a.ts') },
 			{ name: 'two', spec: specPath2, output: path.join(tmpRoot, 'b.ts') },
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		// env.command undefined → 'unknown' branch
-		await configHook({}, {});
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(2);
 	});
 });

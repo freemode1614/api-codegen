@@ -1,5 +1,7 @@
 # Error Handling Improvement Plan
 
+> **Status:** implemented (2026-12). Kept as design history; the code is the source of truth.
+
 ## Goals
 1. Actionable error messages with context
 2. Clear error categorization

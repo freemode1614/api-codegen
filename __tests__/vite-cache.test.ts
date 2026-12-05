@@ -66,10 +66,11 @@ describe('vite plugin caching (#9)', () => {
 				cacheDir,
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
 		// First invocation: should hit codeGen once.
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 
 		// Cache file should now exist.
@@ -78,7 +79,7 @@ describe('vite plugin caching (#9)', () => {
 
 		// Reset call counts, second invocation: should hit the cache.
 		mockedCodeGen.mockClear();
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(0);
 
 		// Output file was still written (so type check / downstream consumers
@@ -105,9 +106,10 @@ describe('vite plugin caching (#9)', () => {
 				cacheDir,
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 
 		// Touch the spec file — mtime changes; cache must miss.
@@ -115,7 +117,7 @@ describe('vite plugin caching (#9)', () => {
 		await fs.utimes(specPath, future, future);
 
 		mockedCodeGen.mockClear();
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
 		expect(mockedCodeGen).toHaveBeenCalledTimes(1);
 	});
 
@@ -137,10 +139,11 @@ describe('vite plugin caching (#9)', () => {
 				cacheDir,
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
+		await buildStart.call(context);
 
 		expect(mockedCodeGen).toHaveBeenCalledTimes(2);
 
@@ -169,10 +172,11 @@ describe('vite plugin caching (#9)', () => {
 				cacheDir: path.join(tmpRoot, '.remote-cache'),
 			},
 		]);
-		const configHook = (plugin as { config: Function }).config;
+		const buildStart = (plugin as { buildStart: Function }).buildStart;
+		const context = { addWatchFile: () => {} };
 
-		await configHook({}, { command: 'build' });
-		await configHook({}, { command: 'build' });
+		await buildStart.call(context);
+		await buildStart.call(context);
 
 		expect(mockedCodeGen).toHaveBeenCalledTimes(2);
 	});

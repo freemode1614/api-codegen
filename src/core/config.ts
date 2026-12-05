@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import fs from 'fs-extra';
 
 import type { ErrorMode, FetchDocRequestInit, SplitBy } from './interface.js';
@@ -13,6 +14,8 @@ export type ConfigAdaptor = keyof typeof Adaptors;
  * Shared config interface for CLI and Vite plugin
  */
 export interface ApicodegenConfig {
+	/** Display name used in logs and multi-spec configs */
+	name?: string;
 	/** OpenAPI spec file path or URL (required) */
 	spec: string;
 	/** Output file path */
@@ -127,9 +130,12 @@ function loadFromEnv(): Partial<ApicodegenConfig> {
 /**
  * Load config from a file
  */
-async function loadFromFile(
-	filePath: string
-): Promise<Partial<ApicodegenConfig>> {
+type ConfigFileShape = Partial<ApicodegenConfig> & {
+	/** Multiple specs in one config file. */
+	specs?: Partial<ApicodegenConfig>[];
+};
+
+async function loadFromFile(filePath: string): Promise<ConfigFileShape> {
 	const ext = path.extname(filePath).toLowerCase();
 
 	try {
@@ -139,24 +145,22 @@ async function loadFromFile(
 		}
 
 		if (ext === '.js' || ext === '.cjs' || ext === '.mjs') {
-			const mod = await import(filePath);
+			const mod = await import(pathToFileURL(filePath).href);
 			return mod.default || mod;
 		}
 
-		if (ext === '.ts') {
-			// For .ts files, try to load as JSON first
+		if (ext === '.ts' || ext === '.mts' || ext === '.cts') {
+			// Keep accepting plain JSON inside a .ts file, then fall back to
+			// Node >= 24's native type stripping. Configs must avoid
+			// non-erasable syntax (enums, namespaces, decorators).
 			const content = await fs.readFile(filePath, 'utf-8');
-			// Try parsing as JSON (may work for JSON-like TS files)
 			try {
 				return JSON.parse(content);
 			} catch {
-				// For actual TS config, we'd need ts-node or similar
-				// For now, fall back to looking for JSON export pattern
-				const jsonMatch = content.match(/export\s+default\s+(\{.+\})/s);
-				if (jsonMatch) {
-					return JSON.parse(jsonMatch[1]);
-				}
+				// Not JSON; import as a TypeScript module.
 			}
+			const mod = await import(pathToFileURL(filePath).href);
+			return mod.default || mod;
 		}
 
 		// Try parsing as JSON for unknown extensions
@@ -175,10 +179,13 @@ async function findConfigFile(cwd: string): Promise<string | null> {
 		'apicodegen.config.json',
 		'apicodegen.config.js',
 		'apicodegen.config.mjs',
+		'apicodegen.config.ts',
+		'apicodegen.config.mts',
 		'.apicodegenrc',
 		'.apicodegenrc.json',
 		'.apicodegenrc.js',
 		'.apicodegenrc.mjs',
+		'.apicodegenrc.ts',
 	];
 
 	for (const fileName of configFiles) {
@@ -231,6 +238,51 @@ export function mergeConfigs(
 }
 
 /**
+ * Validate field types before the values reach the generator.
+ */
+export function validateConfigShape(config: Partial<ApicodegenConfig>): void {
+	const fail = (key: string, expected: string): never => {
+		throw new Error(`Invalid config field "${key}": expected ${expected}`);
+	};
+
+	if (config.spec !== undefined && typeof config.spec !== 'string') {
+		fail('spec', 'a string');
+	}
+	if (config.output !== undefined && typeof config.output !== 'string') {
+		fail('output', 'a string');
+	}
+	for (const key of ['verbose', 'watch', 'typeCheck'] as const) {
+		if (config[key] !== undefined && typeof config[key] !== 'boolean') {
+			fail(key, 'a boolean');
+		}
+	}
+	if (
+		config.adaptor !== undefined &&
+		!Object.values(Adaptors).includes(config.adaptor as never)
+	) {
+		fail('adaptor', Object.values(Adaptors).join(' or '));
+	}
+	if (
+		config.errorMode !== undefined &&
+		config.errorMode !== 'throw' &&
+		config.errorMode !== 'result'
+	) {
+		fail('errorMode', 'throw or result');
+	}
+	if (config.splitBy !== undefined && config.splitBy !== 'tag') {
+		fail('splitBy', 'tag');
+	}
+	if (
+		config.requestOptions !== undefined &&
+		(typeof config.requestOptions !== 'object' ||
+			config.requestOptions === null ||
+			Array.isArray(config.requestOptions))
+	) {
+		fail('requestOptions', 'an object');
+	}
+}
+
+/**
  * Validate config has required fields
  */
 export function validateConfig(
@@ -245,11 +297,12 @@ export function validateConfig(
 }
 
 /**
- * Load and resolve config from multiple sources
+ * Load and resolve every config entry. A config file may define a single
+ * object or a `specs` array for multi-spec projects.
  */
-export async function loadConfig(
+export async function loadConfigs(
 	options: LoadConfigOptions = {}
-): Promise<ResolvedConfig> {
+): Promise<ResolvedConfig[]> {
 	const cwd = options.cwd || process.cwd();
 	const cliOptions = options.cliOptions || {};
 
@@ -257,7 +310,7 @@ export async function loadConfig(
 	const envConfig = loadFromEnv();
 
 	// 2. Load from config file (if specified or found)
-	let fileConfig: Partial<ApicodegenConfig> = {};
+	let fileConfig: ConfigFileShape = {};
 	let configFilePath: string | undefined;
 
 	if (options.configFile) {
@@ -285,26 +338,58 @@ export async function loadConfig(
 		}
 	}
 
-	// 4. Merge configs with priority
-	const merged = mergeConfigs(
-		{ spec: '', output: './output.ts' }, // defaults
-		envConfig,
-		inlineConfig,
-		fileConfig,
-		cliOptions
-	);
+	const { specs, ...fileOptions } = fileConfig;
+	const entries =
+		Array.isArray(specs) && specs.length > 0
+			? specs.map((entry) =>
+					mergeConfigs({ spec: '', output: './output.ts' }, fileOptions, entry)
+				)
+			: [fileOptions];
+	// `--spec` / `--output` cannot address more than one entry.
+	const sharedCliOptions =
+		entries.length === 1
+			? cliOptions
+			: Object.fromEntries(
+					Object.entries(cliOptions).filter(
+						([key]) => key !== 'spec' && key !== 'output'
+					)
+				);
 
-	// 5. Validate
-	validateConfig(merged);
+	return entries.map((entry, index) => {
+		const merged = mergeConfigs(
+			{ spec: '', output: './output.ts' }, // defaults
+			envConfig,
+			inlineConfig,
+			entry,
+			sharedCliOptions
+		);
 
-	// 6. Add metadata
-	const name = options.name || merged.baseURL || merged.spec;
+		validateConfigShape(merged);
+		validateConfig(merged);
 
-	return {
-		...merged,
-		configFilePath,
-		name,
-	};
+		const name =
+			options.name ||
+			merged.name ||
+			merged.baseURL ||
+			merged.spec ||
+			`api-${index + 1}`;
+
+		return { ...merged, configFilePath, name };
+	});
+}
+
+/**
+ * Load a single config. Throws when the file defines no entries.
+ */
+export async function loadConfig(
+	options: LoadConfigOptions = {}
+): Promise<ResolvedConfig> {
+	const configs = await loadConfigs(options);
+	const config = configs[0];
+	if (!config) {
+		throw new Error('No API configs found');
+	}
+	return config;
 }
 
 /**
@@ -322,6 +407,7 @@ export function configToCLIOptions(
 	if (config.splitBy) options.splitBy = config.splitBy;
 	if (config.baseURL) options.baseURL = config.baseURL;
 	if (config.verbose) options.verbose = config.verbose;
+	if (config.typeCheck) options.typeCheck = config.typeCheck;
 	if (config.watch) options.watch = config.watch;
 	if (config.importClientSource)
 		options.importClientSource = config.importClientSource;

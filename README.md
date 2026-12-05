@@ -102,6 +102,7 @@ pnpm add -D @moccona/apicodegen
 | `--split-by` | | Split output (`tag`); `--output` becomes a directory | single file |
 | `--config` | `-c` | Path to config file | - |
 | `--watch` | `-w` | Watch for file changes | `false` |
+| `--typecheck` | | Type-check the generated output | `false` |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
 ### Examples
@@ -121,7 +122,35 @@ apicodegen ./openapi.json -w -o ./src/api.ts -v
 
 # One file per tag: types.ts, pets.ts, store.ts, index.ts
 apicodegen ./openapi.json --split-by tag -o ./src/api
+
+# Type-check the generated client
+apicodegen ./openapi.json -o ./src/api.ts --typecheck
 ```
+
+### Config file
+
+`apicodegen.config.{json,js,mjs,ts}` (or `package.json` → `apicodegen`) is
+loaded automatically; precedence is defaults < env < config file < CLI.
+TypeScript configs use Node 24's native type stripping, so keep them to
+erasable syntax (no enums/namespaces).
+
+```ts
+// apicodegen.config.ts — one API
+export default { spec: './openapi.json', output: './src/api.ts' };
+```
+
+```ts
+// apicodegen.config.ts — multiple APIs
+export default {
+  output: './src/api', // shared default
+  specs: [
+    { name: 'pets', spec: './pets.json', output: './src/pets.ts' },
+    { name: 'store', spec: './store.json', splitBy: 'tag' },
+  ],
+};
+```
+
+`--spec` / `--output` are ignored when more than one entry is defined.
 
 ### Error handling
 
@@ -206,7 +235,8 @@ first tag as the file name. The Vite plugin writes the same files next to its
 
 ## 🔌 Vite Plugin
 
-Automatically generate API clients during your Vite build:
+Generation runs in `buildStart`. In dev, the plugin watches each local spec
+and triggers a full reload after regenerating.
 
 ```typescript
 // vite.config.ts
@@ -218,7 +248,7 @@ export default defineConfig({
     apiCodeGenPlugin([
       {
         name: 'petstore-api',
-        docURL: 'https://petstore3.swagger.io/api/v3/openapi.json',
+        spec: 'https://petstore3.swagger.io/api/v3/openapi.json',
         output: './src/api/petstore.ts',
         adaptor: 'fetch',
         baseURL: 'https://petstore3.swagger.io/api/v3',
