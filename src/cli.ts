@@ -4,6 +4,10 @@ import path from 'node:path';
 import { createCommand } from 'commander';
 import fs from 'fs-extra';
 import * as packageJson from '../package.json' with { type: 'json' };
+import {
+	mergeRequestOptions,
+	parseRequestOptions,
+} from './cli/request-options.js';
 import { loadConfigs, toProviderOptions } from './core/config.js';
 import { findDrift } from './core/drift.js';
 import { createErrors, isApicodegenError, wrapError } from './core/errors.js';
@@ -29,6 +33,9 @@ interface CLIOptions {
 	excludeTags?: string;
 	includePaths?: string;
 	excludePaths?: string;
+	header?: string[];
+	timeout?: string;
+	insecure?: boolean;
 	verbose?: boolean;
 	config?: string;
 }
@@ -158,6 +165,14 @@ cli
 	.option('--exclude-tags <tags>', 'Skip operations with these tags')
 	.option('--include-paths <paths>', 'Only generate paths with these prefixes')
 	.option('--exclude-paths <paths>', 'Skip paths with these prefixes')
+	.option(
+		'--header <header>',
+		'Header when fetching the spec, "Key: Value" (repeatable)',
+		(value: string, previous: string[] = []) => [...previous, value],
+		[]
+	)
+	.option('--timeout <ms>', 'Timeout when fetching the spec, in milliseconds')
+	.option('--insecure', 'Skip TLS verification when fetching the spec')
 	.option('-c, --config <path>', 'Path to config file')
 	.option('-w, --watch', 'Watch for file changes and regenerate')
 	.option(
@@ -203,6 +218,12 @@ cli
 		}
 
 		try {
+			const cliRequestOptions = parseRequestOptions({
+				header: options.header,
+				timeout: options.timeout,
+				insecure: options.insecure,
+			});
+
 			const configs = await loadConfigs({
 				cwd: process.cwd(),
 				configFile: options.config,
@@ -213,6 +234,10 @@ cli
 
 			for (const config of configs) {
 				await validateSpecPath(config.spec);
+				config.requestOptions = mergeRequestOptions(
+					config.requestOptions,
+					cliRequestOptions
+				);
 
 				const resolvedDocURL = resolveDocURL(config.spec, config.baseURL);
 
