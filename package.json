@@ -1,7 +1,7 @@
 {
   "name": "@moccona/apicodegen",
   "version": "1.0.0",
-  "description": "",
+  "description": "Generate a dependency-free TypeScript API client from OpenAPI 2.0, 3.0 and 3.1 specs.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -45,7 +45,14 @@
     }
   },
   "keywords": [
-    "api-codegen"
+    "openapi",
+    "swagger",
+    "typescript",
+    "codegen",
+    "api-client",
+    "fetch",
+    "axios",
+    "vite"
   ],
   "repository": {
     "type": "git",
