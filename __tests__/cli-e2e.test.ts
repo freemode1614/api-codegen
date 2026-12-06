@@ -1,0 +1,168 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const execFileAsync = promisify(execFile);
+const spec = 'api-docs/openapi/3.0/json/petstore.json';
+
+type RunResult = { code: number; stdout: string; stderr: string };
+
+async function run(args: string[]): Promise<RunResult> {
+	try {
+		const { stdout, stderr } = await execFileAsync(
+			process.execPath,
+			['bin/cli.cjs', ...args],
+			{ maxBuffer: 10 * 1024 * 1024 }
+		);
+		return { code: 0, stdout, stderr };
+	} catch (error) {
+		const failed = error as { code?: number; stdout?: string; stderr?: string };
+		return {
+			code: failed.code ?? 1,
+			stdout: failed.stdout ?? '',
+			stderr: failed.stderr ?? '',
+		};
+	}
+}
+
+/** Exercises the built CLI entry point, not just the library. */
+describe('CLI end-to-end', () => {
+	let tmpRoot: string;
+
+	beforeEach(async () => {
+		tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apicodegen-cli-'));
+	});
+
+	afterEach(async () => {
+		await fs.rm(tmpRoot, { recursive: true, force: true });
+	});
+
+	it('an empty --baseURL emits relative paths', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const result = await run(['-s', spec, '-b', '', '-o', output]);
+
+		expect(result.code).toBe(0);
+		const code = await fs.readFile(output, 'utf8');
+		expect(code).toContain('fetch(`/pet/');
+		expect(code).not.toContain('petstore.swagger.io');
+	});
+
+	it('--check exits 0 in sync, 1 when stale or missing', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		await run(['-s', spec, '-o', output]);
+
+		const inSync = await run(['-s', spec, '-o', output, '--check']);
+		expect(inSync.code).toBe(0);
+		expect(inSync.stdout).toContain('up to date');
+
+		await fs.appendFile(output, '\n// drift\n');
+		const stale = await run(['-s', spec, '-o', output, '--check']);
+		expect(stale.code).toBe(1);
+		expect(stale.stdout).toContain('out of date');
+		expect(stale.stdout).toContain('differs');
+
+		await fs.rm(output);
+		const missing = await run(['-s', spec, '-o', output, '--check']);
+		expect(missing.code).toBe(1);
+		expect(missing.stdout).toContain('missing');
+	});
+
+	it('--check never writes the output', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const result = await run(['-s', spec, '-o', output, '--check']);
+
+		expect(result.code).toBe(1);
+		await expect(fs.access(output)).rejects.toThrow();
+	});
+
+	it('--typecheck reports the axios missing-client case', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const result = await run([
+			'-s',
+			spec,
+			'-a',
+			'axios',
+			'-o',
+			output,
+			'--typecheck',
+		]);
+
+		expect(result.code).toBe(0);
+		expect(result.stdout).toContain('Type check failed');
+	});
+
+	it('writes split-by-tag files and checks every one of them', async () => {
+		const output = path.join(tmpRoot, 'api');
+		const generated = await run([
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--split-by',
+			'tag',
+		]);
+
+		expect(generated.code).toBe(0);
+		const names = (await fs.readdir(output)).sort();
+		expect(names).toEqual([
+			'index.ts',
+			'pet.ts',
+			'store.ts',
+			'types.ts',
+			'user.ts',
+		]);
+
+		const inSync = await run([
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--split-by',
+			'tag',
+			'--check',
+		]);
+		expect(inSync.code).toBe(0);
+
+		await fs.appendFile(path.join(output, 'store.ts'), '\n// drift\n');
+		const stale = await run([
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--split-by',
+			'tag',
+			'--check',
+		]);
+		expect(stale.code).toBe(1);
+		expect(stale.stdout).toContain('store.ts');
+	});
+
+	it('exits non-zero with a readable error for a missing spec', async () => {
+		const result = await run([
+			'-s',
+			path.join(tmpRoot, 'nope.json'),
+			'-o',
+			path.join(tmpRoot, 'api.ts'),
+		]);
+
+		expect(result.code).not.toBe(0);
+		expect(result.stderr).toContain('E_SPEC_NOT_FOUND');
+	});
+
+	it('exits non-zero with a readable error for malformed JSON', async () => {
+		const specPath = path.join(tmpRoot, 'broken.json');
+		await fs.writeFile(specPath, '{ not json');
+		const result = await run([
+			'-s',
+			specPath,
+			'-o',
+			path.join(tmpRoot, 'api.ts'),
+		]);
+
+		expect(result.code).not.toBe(0);
+		expect(result.stderr).toContain('E_SPEC_PARSE_FAILED');
+	});
+});

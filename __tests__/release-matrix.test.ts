@@ -83,4 +83,30 @@ describe('release matrix: generated clients compile under strict mode', () => {
 		expect(code).not.toContain('/store/');
 		await strictTsc(output);
 	});
+
+	it('split-by-tag only writes files for included tags', async () => {
+		const output = path.join(tmpRoot, 'split-filter');
+		const result = await codeGen({
+			docURL: path.resolve('api-docs/openapi/3.0/json/petstore.json'),
+			output,
+			splitBy: 'tag',
+			includeTags: ['pet'],
+		});
+
+		const names = Object.keys(result.files ?? {}).sort();
+		expect(names).toEqual(['index.ts', 'pet.ts', 'types.ts']);
+		await strictTsc(path.join(output, 'index.ts'));
+	});
+
+	it('is deterministic across sequential and concurrent runs', async () => {
+		const docURL = path.resolve('api-docs/openapi/3.0/json/petstore.json');
+		const [first, second] = await Promise.all([
+			codeGen({ docURL, output: '' }),
+			codeGen({ docURL, output: '' }),
+		]);
+		const third = await codeGen({ docURL, output: '' });
+
+		expect(first.code).toBe(second.code);
+		expect(third.code).toBe(first.code);
+	});
 });

@@ -194,4 +194,90 @@ describe('readOnly / writeOnly type split', () => {
 		expect(code).not.toContain('PetInput');
 		expect(code).not.toContain('PetOutput');
 	});
+
+	it('works for OpenAPI 3.1 documents', async () => {
+		const code = await generate({
+			...petSpec({
+				type: 'object',
+				properties: {
+					id: { type: 'integer', readOnly: true },
+					name: { type: 'string' },
+					secret: { type: 'string', writeOnly: true },
+				},
+			}),
+			openapi: '3.1.0',
+		});
+
+		expect(code).toMatch(
+			/export type PetInput = \{\s*name\?: string;\s*secret\?: string;/
+		);
+		expect(code).toMatch(
+			/export type PetOutput = \{\s*id\?: number;\s*name\?: string;/
+		);
+	});
+
+	it('works for Swagger 2.0 definitions and body parameters', async () => {
+		const code = await generate({
+			swagger: '2.0',
+			info: { title: 'rw', version: '1' },
+			paths: {
+				'/pets': {
+					post: {
+						operationId: 'createPet',
+						parameters: [
+							{
+								name: 'body',
+								in: 'body',
+								required: true,
+								schema: { $ref: '#/definitions/Pet' },
+							},
+						],
+						responses: {
+							'200': {
+								description: 'ok',
+								schema: { $ref: '#/definitions/Pet' },
+							},
+						},
+					},
+				},
+			},
+			definitions: {
+				Pet: {
+					type: 'object',
+					properties: {
+						id: { type: 'integer', readOnly: true },
+						name: { type: 'string' },
+						secret: { type: 'string', writeOnly: true },
+					},
+				},
+			},
+		});
+
+		expect(code).toContain('export type PetInput');
+		expect(code).toContain('export type PetOutput');
+		expect(code).toMatch(/as PetOutput/);
+	});
+
+	it('transforms allOf members', async () => {
+		const code = await generate(
+			petSpec({
+				allOf: [
+					{
+						type: 'object',
+						properties: {
+							id: { type: 'integer', readOnly: true },
+							name: { type: 'string' },
+						},
+					},
+					{
+						type: 'object',
+						properties: { secret: { type: 'string', writeOnly: true } },
+					},
+				],
+			})
+		);
+
+		expect(code).toContain('export type PetInput');
+		expect(code).toContain('export type PetOutput');
+	});
 });
