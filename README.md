@@ -1,6 +1,12 @@
 # @moccona/apicodegen
 
-A powerful OpenAPI code generator that automatically generates TypeScript API client code from OpenAPI specifications.
+The minimal, zero-config OpenAPI → TypeScript client generator. One output
+file, no runtime dependencies, native Vite plugin, and a `--check` mode built
+for CI. Generated code is predictable and JSDoc-rich, so it works well for
+humans and AI assistants alike.
+
+New here? See [How apicodegen compares](docs/comparison.md) and
+[Upgrading from 0.1.x](docs/UPGRADING.md).
 
 [![npm version](https://badge.fury.io/js/@moccona%2Fapicodegen.svg)](https://www.npmjs.com/package/@moccona/apicodegen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -45,6 +51,9 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 ### Key Highlights
 
 - **Zero Runtime Dependencies** - Lightweight generated code with no external runtime
+- **Zero Config** - A spec path and an output path are enough; the server URL comes from the spec
+- **AI Friendly** - Predictable names, JSDoc from the spec, and one file that is easy to read or patch
+- **CI Friendly** - `--check` fails the build when the committed client drifts, without writing files
 - **Type-safe** - Full TypeScript support with strict type inference
 - **Circular Reference Handling** - Properly handles `$ref` loops in OpenAPI schemas
 - **JSDoc Generation** - Automatic documentation from OpenAPI descriptions
@@ -148,6 +157,23 @@ apicodegen https://internal.example.com/openapi.json \
   --timeout 30000 --insecure \
   -o ./src/api.ts
 ```
+
+### CI drift check
+
+Run generation with `--check` instead of writing. It compares the committed
+client with a fresh generation and exits non-zero when it is missing or stale:
+
+```yaml
+# .github/workflows/api.yml
+- uses: actions/checkout@v6
+- uses: actions/setup-node@v6
+  with:
+    node-version: 22.18
+- run: npx @moccona/apicodegen ./openapi.json -o ./src/api.ts --check
+```
+
+With `--split-by tag`, point `--output` at the directory; every generated file
+is compared.
 
 ### Config file
 
@@ -693,11 +719,8 @@ src/
 
 See [ROADMAP.md](ROADMAP.md) for the detailed, versioned plan:
 
-- **v0.1.3** - Trust patch: TLS verification, write errors, docs accuracy
-- **v0.2.0** - Spec fidelity: YAML, OpenAPI 3.1 schemas, multi-response, parameter serialization
-- **v0.3.0** - Client quality: error contract, auth, external `$ref`, multi-file output
-- **v0.4.0** - Integrations: Vite dev watch, config/CLI DX (done)
-- **v1.0.0** - Stable contract plus auto baseURL, deepObject, form-body fixes, `--check`, spec fetch flags, tag/path filters, request/response type split
+- **v1.0.0** - Stable contract, auto baseURL, YAML, OpenAPI 3.1 types, auth, error modes, `--check`, multi-file output, request/response type split, Node 22.18
+- **v1.1.0** - Ecosystem parity: Zod, MSW, framework hooks, plugin API, path-prefix splitting
 
 ---
 

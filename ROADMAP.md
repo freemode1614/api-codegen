@@ -1,6 +1,6 @@
 # Roadmap
 
-> 状态快照：`v0.4.0` / v1.0 收尾中（2026-12）· 全部测试通过 · Node ≥ 24
+> 状态快照：`v0.4.0` / v1.0 收尾中（2026-12）· 全部测试通过 · Node ≥ 22.18
 >
 > 目标：在 1.0 之前，把「常见 OpenAPI 能稳定生成可编译、可调用的 TypeScript 客户端」做扎实，再扩展插件生态。
 
@@ -140,7 +140,7 @@
 
 同类工具的差距集中在生态宽度，而非单文件客户端的正确性：框架 hooks（TanStack / SWR / Vue Query）、schema 校验（Zod / Valibot）、MSW mock、插件系统。这些进入 v1.1，不阻塞 1.0。1.0 只补两项直接影响采用与发布的缺口：
 
-8. **Node 版本门槛降到 ≥ 22.18**（未开始）：`AbortSignal.any` 与原生类型剥离在 22.18 均可用；下调 `engines`，CI 增加 Node 22 矩阵并保留 24 为主版本。完成标准：Node 22.18 与 24 上 `lint / typecheck / test / build` 全绿，README 与 `docs/STABILITY.md` 同步。
+8. **Node 版本门槛降到 ≥ 22.18**（已完成 2026-12）：`AbortSignal.any` 与原生类型剥离在 22.18 均可用；`engines` 已下调，CI 新增 Node 22.18 兼容 job，原有四项必需检查保留在 Node 24。Node 22.18 与 24 上 `lint / typecheck / test / build` 全绿，README、`CONTRIBUTING.md` 与 `docs/STABILITY.md` 已同步。
 
 9. **正式发布 1.0.0**（未开始）：消费现有 changeset，生成 1.0.0 release notes，发布 npm 与 GitHub Release；README 首页改为「最小、最快、零配置、AI 友好 + 原生 Vite 插件 + CI 友好」，并新增 `docs/comparison.md` 记录与同类工具的取舍。README / docs 补一份 `--check` 的 GitHub Actions 片段（不新增独立 Action 包）。完成标准：npm 上 1.0.0 可安装，`npx` 跑通快速开始，`--check` 示例可直接复制使用。
 
