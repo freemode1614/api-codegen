@@ -1,5 +1,182 @@
 # @moccona/apicodegen
 
+## 1.0.0
+
+### Major Changes
+
+The runtime export surface is unchanged, but regenerated clients can differ and
+a few CLI defaults now behave differently. Read
+[Upgrading from 0.1.x](./docs/UPGRADING.md) before regenerating.
+
+- 2ec227b: Prepare the 1.0 contract: document the public API and semver policy, freeze the
+  runtime export surface with a snapshot test, add 2.0/3.0/3.1 real-spec
+  contracts to CI, verify generated code on TypeScript 5.5, publish a performance
+  baseline, and complete the security review. Remote documents can no longer
+  reference local files via `$ref`.
+
+### Minor Changes
+
+- e01ee28: Infer `baseURL` from the spec when it is not configured: OpenAPI 3.x uses the
+  first `servers` entry (variables filled from their defaults), and Swagger 2.0
+  uses `schemes[0]://host + basePath`. An explicit `baseURL` still wins.
+- 9a1acff: Add `--check`: generate to memory, compare with the output on disk, and exit
+  non-zero when it is missing or out of date. Nothing is written, so CI can fail
+  on drift. Also available as `check: true` in config and `APICODEGEN_CHECK=1`.
+- 32946e7: Support `deepObject` query parameters: nested objects are serialized to
+  `filter[a]=1&filter[b][c]=2` at any depth.
+- 4df74e4: Generate real discriminated unions from `discriminator.mapping`.
+  - When a schema has `oneOf` and a discriminator with `mapping`, each mapped
+    member is emitted as an intersection with the discriminator literal, e.g.
+    `Pet = (Cat & { petType: 'cat' }) | (Dog & { petType: 'dog' })`.
+  - Members absent from the mapping keep their original type, and a missing
+    `mapping` leaves the union unchanged.
+  - Discriminator objects are parsed for OpenAPI 3.0 and 3.1; Swagger 2.0's
+    string discriminator is read as the property name.
+
+- ae97512: Add an opt-in error contract for generated clients.
+  - `errorMode: 'throw'` rejects with an `Error` carrying `status` and the raw
+    response `body` (fetch). Axios already rejects on non-2xx by default.
+  - `errorMode: 'result'` resolves a discriminated union:
+    `{ ok: true, status, data } | { ok: false, status, error }`.
+  - Configure with `--error-mode`, `errorMode` in the config file, the Vite
+    plugin option, or `APICODEGEN_ERROR_MODE`.
+  - The default is unchanged: fetch returns the response as-is and axios
+    rejects on non-2xx, so existing callers are unaffected.
+
+- 980055f: Resolve external `$ref`s across files and remote URLs.
+  - External refs are loaded with the same transport and request options as the
+    main document (filesystem or HTTP), then copied into the root document and
+    rewritten to local `$ref`s.
+  - Ref fragments targeting `schemas`, `parameters`, `responses` or
+    `requestBodies` are placed in the matching component section; anything else
+    defaults to `schemas`.
+  - Cycles keep working because each target is registered before its children
+    are walked.
+  - Names that collide with the root document or another external target get a
+    numeric suffix, so existing types are never overwritten.
+
+- b9ce312: Fix form bodies: a `multipart/form-data` request whose parts are all text now
+  builds and sends `FormData`, and `application/x-www-form-urlencoded` arrays are
+  expanded into repeated keys (form style) while objects stay JSON-encoded.
+- 5aec26d: Add tag-based multi-file output.
+  - `splitBy: 'tag'` (CLI `--split-by tag`, env `APICODEGEN_SPLIT_BY`) writes
+    `index.ts`, `types.ts`, one file per first operation tag, and `default.ts`
+    for untagged operations. `output` is treated as a directory.
+  - Shared enums, schema aliases, `RequestOptions` and `AuthOptions` live in
+    `types.ts`; tag files import them and export only their functions.
+  - `index.ts` re-exports the shared types and every tag file, so existing
+    `import { ... } from './api'` call sites keep working.
+  - The Vite plugin writes the same files next to its `output` path and skips
+    the single-file cache in split mode.
+
+- 5b3411a: Model every declared response status code instead of only the first one.
+  - Function return values still use the first 2xx response (falling back to
+    the first declared code), so existing call sites keep working.
+  - Operations with more than one status code, or no 2xx at all, also get an
+    exported `XxxResponses` type map (`{ "200": Pet; "404": Error }`) for callers.
+
+- 3945f54: Lower the minimum supported Node.js version to 22.18. Both `AbortSignal.any`
+  and native TypeScript type stripping are available there, so generated clients
+  and `apicodegen.config.ts` keep working. CI now runs lint, typecheck, tests and
+  build on Node 22.18 as well as Node 24.
+- 5b3411a: Parameter serialization fixes:
+  - Path parameters are URL-encoded instead of interpolated raw.
+  - Optional query parameters are omitted when `undefined`/`null`; they no
+    longer leak the string `"undefined"` into the URL.
+  - Array query parameters honour `explode` (repeated keys vs. joined) and
+    the `form` / `spaceDelimited` / `pipeDelimited` styles. Swagger 2.0
+    `collectionFormat` maps onto the same behaviour.
+  - Cookie parameters are emitted as a single `Cookie` header for both the
+    `fetch` and `axios` adaptors instead of being dropped.
+
+  `deepObject` query serialization is still unsupported.
+
+- 4d30c05: Generate request/response schema variants from `readOnly` / `writeOnly`.
+  `XxxInput` omits read-only properties and is used for request bodies;
+  `XxxOutput` omits write-only properties and is used for response types. Nested
+  `$ref`s follow the variants. The original `Xxx` type is unchanged and remains
+  the fallback when a variant name is taken.
+- 5aec26d: Add per-request control to generated functions.
+  - Every generated function accepts an optional trailing `options` argument,
+    typed as `RequestOptions = { signal?, headers?, timeout? }`.
+  - `headers` are merged over generated headers, so callers can override or add
+    request headers without changing the generated code.
+  - `fetch` combines `signal` and `timeout` with `AbortSignal.any`;
+    `axios` maps them to its native `signal` and `timeout` config. No runtime
+    dependency is added.
+  - Existing positional arguments are unchanged; the new argument is optional and
+    trailing.
+
+- 1c741d1: Honour JSON Schema/OpenAPI 3.1 type features that previously fell back to
+  `unknown`:
+  - `type` arrays (including `null`) emit unions, e.g. `string | null`.
+  - `const` emits the literal type instead of a plain string/number.
+  - OpenAPI 3.0 `nullable: true` emits `T | null`.
+  - `additionalProperties` emits `Record<string, unknown>` or
+    `Record<string, T>` (also for objects that only declare additional
+    properties).
+
+- ca68cc4: Generate authentication from `securitySchemes` (OpenAPI 3.x) and
+  `securityDefinitions` (Swagger 2.0).
+  - Operations covered by document- or operation-level `security` gain an
+    optional trailing `auth?: AuthOptions` argument.
+  - `apiKey` credentials are injected into the configured header, query
+    parameter or cookie.
+  - `http` bearer, `oauth2` and `openIdConnect` become
+    `Authorization: Bearer <token>`; `http` basic accepts
+    `{ username, password }`.
+  - Requirements are permissive: whichever credentials the caller provides are
+    injected, and omitting `auth` sends the request unauthenticated.
+  - Operations with `security: []` get no `auth` argument, so existing code
+    keeps working.
+
+- 3019851: Add spec-fetch CLI options: `--header "Key: Value"` (repeatable), `--timeout`
+  milliseconds (headers and body), and `--insecure` for self-signed endpoints.
+  They merge over `requestOptions` from config, with CLI values winning and
+  headers merged per key.
+- 74d5391: Add tag and path filters: `--include-tags`, `--exclude-tags`,
+  `--include-paths`, and `--exclude-paths` (comma-separated on the CLI, string
+  arrays in config). Paths match by prefix; include runs before exclude. The Vite
+  plugin accepts the same fields.
+- 835ef0a: Add v0.4 integration and DX improvements: Vite generation runs in
+  `buildStart`, watches local specs in dev and triggers a full reload; the
+  cache key includes the generator version. Config files can now be
+  `apicodegen.config.ts`, define a multi-spec `specs` array, and are
+  type-validated. The CLI gains `--typecheck`, and watch mode now produces an
+  initial build before waiting.
+- e184891: Support YAML OpenAPI specs (local files and remote URLs) next to JSON.
+  Parsing goes through one shared JSON-first/YAML-fallback path, so
+  `E_SPEC_PARSE_FAILED` keeps its location and suggestions.
+
+ The `yaml` package is
+  only used by the generator; generated clients stay dependency-free.
+
+### Patch Changes
+
+- d285ecd: Fix two CLI flags. `--typecheck` now actually runs the type check (commander exposed it as `typecheck`, so the option was silently ignored). An explicit empty `--baseURL ""` now disables server-URL inference, leaving generated paths relative for a caller-owned HTTP client.
+- 9db55e5: Fix generation failures exposed by real-world specs: null enum members, empty
+  enum names, enum key collisions (`+1` / `-1`), `*/` inside JSDoc, keyword and
+  shadowed parameter names, enums declared only in response bodies, and schema
+  types named `Blob`. Adds a gated `pnpm verify:specs` matrix that generates and
+  type-checks Petstore 3.1, GitHub REST, and a FastAPI export.
+- 92c1527: Fix optional multipart and urlencoded body fields being treated as required. They are now omitted when absent instead of sending `undefined`, and generated multipart code type-checks under `strict`. Also reject `--header` values with an empty key.
+- 591407d: Trim parameter/request-body descriptions before writing JSDoc, so YAML block
+  scalars no longer leak trailing blank lines. Adds coverage that every
+  `api-docs` YAML fixture generates and that parameter-heavy generated code
+  passes `tsc --noEmit`.
+- 8be8018: Trust patch:
+  - TLS certificates are now verified by default when fetching remote specs.
+    Set `requestOptions.insecure: true` to opt out for trusted self-signed hosts.
+  - `Generator.write` creates missing parent directories and throws
+    `ApicodegenError` (`E_GENERATION_FAILED`) on write failure instead of
+    logging to `console.error` and continuing.
+  - The CLI no longer overrides a config-file `adaptor` with the default
+    `fetch` value when `--adaptor` is omitted.
+  - `--config <path>` is honoured again; it was previously parsed but never
+    passed to the config loader.
+  - README claims now match the implementation for YAML, cookie parameters,
+    OpenAPI 3.1 coverage, and the test badge.
+
 ## 0.1.2
 
 ### Patch Changes
