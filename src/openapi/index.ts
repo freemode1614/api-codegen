@@ -232,6 +232,7 @@ export async function codeGen(
 export type { ProviderInitOptions } from '../core/index.js';
 export type {
 	ApiManifest,
+	JsonSchema,
 	ManifestMediaType,
 	ManifestOperation,
 	ManifestParameter,

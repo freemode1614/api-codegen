@@ -242,6 +242,10 @@ names and scopes only, never credentials. With `--check`, the manifest is
 compared and never written. `--manifest` requires a single API config; run it
 once per spec for multi-spec configs.
 
+The manifest also includes named `schemas` as JSON Schema fragments (with
+`$ref` pointers such as `#/schemas/Pet`) and named `enums`, so tooling can
+validate request and response bodies without re-reading the spec.
+
 ### Agent docs
 
 `--agent-docs <file>` writes a Markdown reference for agents that will call the
