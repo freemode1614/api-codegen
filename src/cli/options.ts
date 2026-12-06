@@ -21,6 +21,7 @@ export interface CliFlags {
 	verbose?: boolean;
 	json?: boolean;
 	manifest?: string;
+	agentDocs?: string;
 	config?: string;
 }
 

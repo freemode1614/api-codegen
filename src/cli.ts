@@ -19,6 +19,7 @@ import {
 	wrapError,
 } from './core/errors.js';
 import { runTypeCheck } from './core/typecheck.js';
+import { buildAgentDocs } from './openapi/agent-docs.js';
 import { codeGen } from './openapi/index.js';
 import type { ApiManifest } from './openapi/manifest.js';
 
@@ -66,26 +67,30 @@ async function findManifestDrift(
 	manifest: ApiManifest | undefined
 ): Promise<DriftIssue[]> {
 	if (!manifest) return [];
-	const expected = manifestJson(manifest);
+	return findFileDrift(manifestPath, manifestJson(manifest));
+}
+
+async function findFileDrift(
+	filePath: string,
+	expected: string
+): Promise<DriftIssue[]> {
 	try {
-		const actual = await fs.readFile(manifestPath, 'utf8');
-		return actual === expected
-			? []
-			: [{ file: manifestPath, reason: 'differs' }];
+		const actual = await fs.readFile(filePath, 'utf8');
+		return actual === expected ? [] : [{ file: filePath, reason: 'differs' }];
 	} catch {
-		return [{ file: manifestPath, reason: 'missing' }];
+		return [{ file: filePath, reason: 'missing' }];
 	}
 }
 
 async function watchAndGenerate(
 	options: Parameters<typeof codeGen>[0],
 	typeCheck: boolean,
-	manifestPath?: string
+	afterGenerate?: (manifest: ApiManifest | undefined) => Promise<void>
 ): Promise<fs.FSWatcher> {
 	const generate = async () => {
 		try {
 			const result = await codeGen(options);
-			await writeManifest(manifestPath, result.manifest);
+			await afterGenerate?.(result.manifest);
 			const { endpoints, schemas, duration } = result.stats;
 			logger.success(
 				`Regenerated ${options.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
@@ -215,6 +220,10 @@ cli
 		'--manifest <file>',
 		'Write an api-manifest.json with operation metadata'
 	)
+	.option(
+		'--agent-docs <file>',
+		'Write a Markdown reference for agents using the client'
+	)
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option(
 		'--importClientSource <source>',
@@ -247,6 +256,9 @@ cli
 		const cliOptions = toCliOverrides(options);
 		const manifestPath = options.manifest
 			? path.resolve(process.cwd(), options.manifest)
+			: undefined;
+		const agentDocsPath = options.agentDocs
+			? path.resolve(process.cwd(), options.agentDocs)
 			: undefined;
 		const jsonResults: JsonResult[] = [];
 		let jsonCommand: 'generate' | 'check' = options.check
@@ -284,6 +296,13 @@ cli
 					suggestions: ['Run the command once per spec instead'],
 				});
 			}
+			if (agentDocsPath && configs.length > 1) {
+				throw new ApicodegenError({
+					code: ErrorCodes.CONFIG_INVALID,
+					message: '--agent-docs requires a single API config',
+					suggestions: ['Run the command once per spec instead'],
+				});
+			}
 			jsonCommand = configs.every((config) => config.check)
 				? 'check'
 				: 'generate';
@@ -304,6 +323,21 @@ cli
 					docURL: resolvedDocURL,
 					...(json ? { silent: true } : {}),
 				};
+				const docsOptions = {
+					output: config.output,
+					adaptor: config.adaptor,
+					errorMode: config.errorMode,
+					splitBy: config.splitBy,
+				};
+				const writeExtras = async (manifest: ApiManifest | undefined) => {
+					await writeManifest(manifestPath, manifest);
+					if (agentDocsPath && manifest) {
+						await fs.outputFile(
+							agentDocsPath,
+							buildAgentDocs(manifest, docsOptions)
+						);
+					}
+				};
 
 				if (config.watch) {
 					logger.watching(`Watching ${config.name} for changes...`);
@@ -311,7 +345,7 @@ cli
 						await watchAndGenerate(
 							codeGenOptions,
 							!!config.typeCheck,
-							manifestPath
+							writeExtras
 						)
 					);
 				} else if (config.check) {
@@ -320,6 +354,12 @@ cli
 						...(await findDrift(result, config.output)),
 						...(manifestPath
 							? await findManifestDrift(manifestPath, result.manifest)
+							: []),
+						...(agentDocsPath && result.manifest
+							? await findFileDrift(
+									agentDocsPath,
+									buildAgentDocs(result.manifest, docsOptions)
+								)
 							: []),
 					];
 					if (json) {
@@ -343,7 +383,7 @@ cli
 						logger.loading(`Fetching spec from ${resolvedDocURL}...`);
 					}
 					const result = await codeGen(codeGenOptions);
-					await writeManifest(manifestPath, result.manifest);
+					await writeExtras(result.manifest);
 					const { endpoints, schemas, duration } = result.stats;
 					if (json) {
 						const typeCheckErrors = config.typeCheck
