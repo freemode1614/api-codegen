@@ -139,6 +139,27 @@ gh run rerun <run-id> --failed
 The publish step sees the version on the registry and skips the upload; the
 next step creates the GitHub Release. Do not re-run all jobs or push a new tag.
 
+## Unattended releases (optional)
+
+To let a tag push publish without a 2FA approval, the npm trusted publisher for
+`@moccona/apicodegen` must allow **`npm publish`**. npm configurations created
+after 2026-09-03 default to **stage-only**, which is why the first 1.0.0 run
+staged and needed approval.
+
+Existing trusted-publisher connections cannot be edited. If direct publishing is
+wanted:
+
+1. On npmjs.com → package → **Settings → Trusted publishing**, delete the
+   GitHub Actions connection and recreate it with **Allow `npm publish`**
+   checked (keep `npm stage publish` if you want a fallback).
+2. Complete a successful publish within **2 days**; a new connection expires if
+   its first publish does not validate it.
+3. Do this right before a release, not weeks ahead.
+
+If stage-only is preferred, keep it: the workflow still works, but the tag run
+fails with E409 until a maintainer approves the staged version and reruns the
+failed job.
+
 ## Troubleshooting
 
 **Release didn't trigger?**
