@@ -122,13 +122,17 @@ export async function codeGen(
 	const startTime = Date.now();
 	const { verbose } = initOptions;
 
-	if (verbose) {
+	if (initOptions.silent) {
+		logger.setLevel('error');
+	} else if (verbose) {
 		logger.setLevel('debug');
 	} else {
 		logger.setLevel('info');
 	}
 
-	logger.info(`Fetch document from ${initOptions.docURL}`);
+	if (!initOptions.silent) {
+		logger.info(`Fetch document from ${initOptions.docURL}`);
+	}
 
 	const { transport, source } = Base.resolveSpecURL(initOptions.docURL);
 	const rawDoc =

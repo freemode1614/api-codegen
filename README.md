@@ -123,6 +123,7 @@ pnpm add -D @moccona/apicodegen
 | `--watch` | `-w` | Watch for file changes | `false` |
 | `--check` | | Exit non-zero if output is out of date; never writes | `false` |
 | `--typecheck` | | Type-check the generated output | `false` |
+| `--json` | | Emit a stable JSON report instead of human logs | `false` |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
 ### Examples
@@ -151,6 +152,9 @@ apicodegen ./openapi.json -o ./src/api.ts --typecheck
 # CI: fail when the committed client is out of date
 apicodegen ./openapi.json -o ./src/api.ts --check
 
+# Machine-readable report for scripts and agents
+apicodegen ./openapi.json -o ./src/api.ts --json
+
 # Authenticated, slow, or self-signed spec URL
 apicodegen https://internal.example.com/openapi.json \
   --header "Authorization: Bearer $TOKEN" \
@@ -174,6 +178,26 @@ client with a fresh generation and exits non-zero when it is missing or stale:
 
 With `--split-by tag`, point `--output` at the directory; every generated file
 is compared.
+
+### JSON output
+
+`--json` prints one report to stdout, suppresses the banner and ANSI output, and
+keeps the same exit codes. Use it from scripts, CI annotations or agents:
+
+```json
+{
+  "schemaVersion": 1,
+  "command": "check",
+  "status": "drift",
+  "results": [
+    { "name": "api", "output": "./src/api.ts", "status": "drift", "issues": [{ "file": "./src/api.ts", "reason": "differs" }] }
+  ]
+}
+```
+
+`status` is `ok`, `drift` or `error`. Generation results also include
+`endpoints`, `schemas` and `duration`; failures include an `error` object with a
+stable `code`.
 
 ### Config file
 

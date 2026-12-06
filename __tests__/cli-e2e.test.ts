@@ -165,4 +165,79 @@ describe('CLI end-to-end', () => {
 		expect(result.code).not.toBe(0);
 		expect(result.stderr).toContain('E_SPEC_PARSE_FAILED');
 	});
+
+	it('--json reports generation as parseable JSON without human output', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const result = await run(['-s', spec, '-o', output, '--json']);
+
+		expect(result.code).toBe(0);
+		expect(result.stdout).not.toContain('\x1b');
+		const report = JSON.parse(result.stdout);
+		expect(report).toMatchObject({
+			schemaVersion: 1,
+			command: 'generate',
+			status: 'ok',
+			results: [
+				{
+					name: spec,
+					output,
+					status: 'generated',
+					endpoints: expect.any(Number),
+					schemas: expect.any(Number),
+					duration: expect.any(Number),
+				},
+			],
+		});
+		await fs.access(output);
+	});
+
+	it('--json reports drift for --check and exits 1', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		await run(['-s', spec, '-o', output]);
+
+		const inSync = await run(['-s', spec, '-o', output, '--check', '--json']);
+		expect(inSync.code).toBe(0);
+		expect(JSON.parse(inSync.stdout)).toMatchObject({
+			command: 'check',
+			status: 'ok',
+			results: [{ output, status: 'up-to-date' }],
+		});
+
+		await fs.appendFile(output, '\n// drift\n');
+		const stale = await run(['-s', spec, '-o', output, '--check', '--json']);
+		expect(stale.code).toBe(1);
+		expect(JSON.parse(stale.stdout)).toMatchObject({
+			command: 'check',
+			status: 'drift',
+			results: [
+				{
+					output,
+					status: 'drift',
+					issues: [{ file: output, reason: 'differs' }],
+				},
+			],
+		});
+	});
+
+	it('--json reports parse failures as structured errors', async () => {
+		const specPath = path.join(tmpRoot, 'broken.json');
+		await fs.writeFile(specPath, '{ not json');
+		const result = await run([
+			'-s',
+			specPath,
+			'-o',
+			path.join(tmpRoot, 'api.ts'),
+			'--json',
+		]);
+
+		expect(result.code).toBe(1);
+		expect(result.stdout).not.toContain('\x1b');
+		const report = JSON.parse(result.stdout);
+		expect(report).toMatchObject({
+			schemaVersion: 1,
+			command: 'generate',
+			status: 'error',
+			error: { code: 'E_SPEC_PARSE_FAILED' },
+		});
+	});
 });

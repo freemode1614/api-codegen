@@ -236,6 +236,8 @@ export type ProviderInitOptions = {
 	importClientSource?: string;
 	requestOptions?: FetchDocRequestInit;
 	verbose?: boolean;
+	/** Suppress informational log lines so stdout stays machine-readable. */
+	silent?: boolean;
 	adaptor?: keyof typeof Adaptors;
 	/** How generated clients handle non-2xx responses (default: leave as-is). */
 	errorMode?: ErrorMode;
