@@ -20,6 +20,7 @@ import {
 } from './core/errors.js';
 import { runTypeCheck } from './core/typecheck.js';
 import { codeGen } from './openapi/index.js';
+import type { ApiManifest } from './openapi/manifest.js';
 
 const version = packageJson.default.version;
 
@@ -48,13 +49,43 @@ function writeJson(report: JsonReport): void {
 	process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }
 
+function manifestJson(manifest: ApiManifest): string {
+	return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+async function writeManifest(
+	manifestPath: string | undefined,
+	manifest: ApiManifest | undefined
+): Promise<void> {
+	if (!manifestPath || !manifest) return;
+	await fs.outputFile(manifestPath, manifestJson(manifest));
+}
+
+async function findManifestDrift(
+	manifestPath: string,
+	manifest: ApiManifest | undefined
+): Promise<DriftIssue[]> {
+	if (!manifest) return [];
+	const expected = manifestJson(manifest);
+	try {
+		const actual = await fs.readFile(manifestPath, 'utf8');
+		return actual === expected
+			? []
+			: [{ file: manifestPath, reason: 'differs' }];
+	} catch {
+		return [{ file: manifestPath, reason: 'missing' }];
+	}
+}
+
 async function watchAndGenerate(
 	options: Parameters<typeof codeGen>[0],
-	typeCheck: boolean
+	typeCheck: boolean,
+	manifestPath?: string
 ): Promise<fs.FSWatcher> {
 	const generate = async () => {
 		try {
 			const result = await codeGen(options);
+			await writeManifest(manifestPath, result.manifest);
 			const { endpoints, schemas, duration } = result.stats;
 			logger.success(
 				`Regenerated ${options.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
@@ -180,6 +211,10 @@ cli
 	)
 	.option('--typecheck', 'Type-check generated output')
 	.option('--json', 'Output a stable JSON report instead of human logs')
+	.option(
+		'--manifest <file>',
+		'Write an api-manifest.json with operation metadata'
+	)
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option(
 		'--importClientSource <source>',
@@ -210,6 +245,9 @@ cli
 		}
 
 		const cliOptions = toCliOverrides(options);
+		const manifestPath = options.manifest
+			? path.resolve(process.cwd(), options.manifest)
+			: undefined;
 		const jsonResults: JsonResult[] = [];
 		let jsonCommand: 'generate' | 'check' = options.check
 			? 'check'
@@ -239,6 +277,13 @@ cli
 					suggestions: ['Run the watch command without --json'],
 				});
 			}
+			if (manifestPath && configs.length > 1) {
+				throw new ApicodegenError({
+					code: ErrorCodes.CONFIG_INVALID,
+					message: '--manifest requires a single API config',
+					suggestions: ['Run the command once per spec instead'],
+				});
+			}
 			jsonCommand = configs.every((config) => config.check)
 				? 'check'
 				: 'generate';
@@ -263,11 +308,20 @@ cli
 				if (config.watch) {
 					logger.watching(`Watching ${config.name} for changes...`);
 					watchers.push(
-						await watchAndGenerate(codeGenOptions, !!config.typeCheck)
+						await watchAndGenerate(
+							codeGenOptions,
+							!!config.typeCheck,
+							manifestPath
+						)
 					);
 				} else if (config.check) {
 					const result = await codeGen({ ...codeGenOptions, output: '' });
-					const issues = await findDrift(result, config.output);
+					const issues = [
+						...(await findDrift(result, config.output)),
+						...(manifestPath
+							? await findManifestDrift(manifestPath, result.manifest)
+							: []),
+					];
 					if (json) {
 						jsonResults.push({
 							name: config.name,
@@ -289,6 +343,7 @@ cli
 						logger.loading(`Fetching spec from ${resolvedDocURL}...`);
 					}
 					const result = await codeGen(codeGenOptions);
+					await writeManifest(manifestPath, result.manifest);
 					const { endpoints, schemas, duration } = result.stats;
 					if (json) {
 						const typeCheckErrors = config.typeCheck

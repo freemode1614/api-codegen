@@ -18,6 +18,7 @@ import {
 	Provider,
 } from '../core/index.js';
 import { filterApis } from './filter.js';
+import { type ApiManifest, buildManifest } from './manifest.js';
 import { splitReadWrite } from './read-write.js';
 import { V2 } from './V2.js';
 import { V3 } from './V3.js';
@@ -109,6 +110,8 @@ export interface CodeGenResult {
 	code: string;
 	/** Additional files when `splitBy` is enabled (name → content). */
 	files?: Record<string, string>;
+	/** Operation metadata for `--manifest` output. */
+	manifest?: ApiManifest;
 	stats: {
 		endpoints: number;
 		schemas: number;
@@ -217,6 +220,7 @@ export async function codeGen(
 	return {
 		code,
 		...(multi ? { files: multi.files } : {}),
+		manifest: buildManifest(parsed, options),
 		stats: {
 			endpoints,
 			schemas: schemasCount,
@@ -226,3 +230,10 @@ export async function codeGen(
 }
 
 export type { ProviderInitOptions } from '../core/index.js';
+export type {
+	ApiManifest,
+	ManifestMediaType,
+	ManifestOperation,
+	ManifestParameter,
+	ManifestResponse,
+} from './manifest.js';
