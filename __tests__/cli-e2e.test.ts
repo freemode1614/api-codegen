@@ -311,4 +311,55 @@ describe('CLI end-to-end', () => {
 		expect(missing.stdout).toContain('missing');
 		await expect(fs.access(manifestPath)).rejects.toThrow();
 	});
+
+	it('--agent-docs writes a deterministic client reference', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const docsPath = path.join(tmpRoot, 'AGENTS.md');
+		const args = ['-s', spec, '-o', output, '--agent-docs', docsPath];
+
+		const result = await run(args);
+		expect(result.code).toBe(0);
+		const first = await fs.readFile(docsPath, 'utf8');
+
+		expect(first).toContain('# API client');
+		expect(first).toContain('Base URL: `http://petstore.swagger.io/v2`');
+		expect(first).toContain('Adaptor: `fetch`');
+		expect(first).toContain('Declared schemes: `api_key`, `petstore_auth`');
+		expect(first).toContain('| `getPetById` | GET | `/pet/{petId}` | api_key |');
+		expect(first).toContain('`baseURL: \'\'`');
+		expect(first).not.toContain('Bearer ');
+
+		await run(args);
+		expect(await fs.readFile(docsPath, 'utf8')).toBe(first);
+	});
+
+	it('--check compares agent docs without writing them', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const docsPath = path.join(tmpRoot, 'AGENTS.md');
+		const args = [
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--agent-docs',
+			docsPath,
+			'--check',
+		];
+
+		await run(['-s', spec, '-o', output, '--agent-docs', docsPath]);
+		const inSync = await run(args);
+		expect(inSync.code).toBe(0);
+
+		await fs.appendFile(docsPath, '\n');
+		const stale = await run(args);
+		expect(stale.code).toBe(1);
+		expect(stale.stdout).toContain('out of date');
+		expect(stale.stdout).toContain(docsPath);
+
+		await fs.rm(docsPath);
+		const missing = await run(args);
+		expect(missing.code).toBe(1);
+		expect(missing.stdout).toContain('missing');
+		await expect(fs.access(docsPath)).rejects.toThrow();
+	});
 });

@@ -164,7 +164,7 @@
 
 1. **CLI `--json`**（已完成 2026-12）：`generate` / `--check` / 错误输出统一为稳定 JSON；JSON 模式关闭 ANSI 和 ASCII banner，退出码保持不变。成功、漂移、spec 解析失败三种场景有 CLI e2e 覆盖；人类输出不变。
 2. **API manifest**（JSON 已完成 2026-12；Markdown 未开始）：`--manifest <file>` 输出紧凑的 `api-manifest.json`，包含 operationId、method、path、tags、参数、请求/响应类型、security、baseURL 和生成器版本。`--check` 会比较 manifest 且不写入。完成标准：同一 spec 多次生成逐字节一致；manifest 可独立于客户端使用，不包含密钥。可选 `--manifest-format md` 尚未实现。
-3. **Agent 文档**（未开始）：`--agent-docs <file>` 生成 `llms.txt` / `AGENTS.md` 片段，说明如何导入客户端、选择 adaptor、传 auth、处理错误和 `baseURL: ''`。完成标准：内容只来自 spec 和生成配置；Petstore fixture 有快照；不写入任何凭据。
+3. **Agent 文档**（已完成 2026-12）：`--agent-docs <file>` 生成 Markdown 参考（`AGENTS.md` / `llms.txt` 可直接使用），说明如何导入客户端、选择 adaptor、传 auth、处理错误和 `baseURL: ''`，并列出 operation 表。内容只来自 spec、manifest 和生成配置；`--check` 会比较且不写入；不包含凭据。
 4. **Tool / function 定义**（未开始）：`--tools <file>` 从解析后的 spec 生成通用 JSON Schema 工具定义（复用 manifest 的 operation 元数据），可直接用于 OpenAI / Anthropic / MCP 的 tool schema。先做 JSON Schema，不做各家私有格式。完成标准：Petstore 每个 operation 生成一个工具；参数 schema 能被 JSON Schema 校验器接受；生成物零运行时依赖。
 5. **`--check --json`**（已完成 2026-12）：漂移文件列表、原因（missing / differs）和退出码都通过 JSON 报告输出，与人类可读输出共用同一份 drift 结果。
 

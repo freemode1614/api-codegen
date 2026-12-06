@@ -125,6 +125,7 @@ pnpm add -D @moccona/apicodegen
 | `--typecheck` | | Type-check the generated output | `false` |
 | `--json` | | Emit a stable JSON report instead of human logs | `false` |
 | `--manifest` | | Write an `api-manifest.json` with operation metadata | - |
+| `--agent-docs` | | Write a Markdown reference for agents using the client | - |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
 ### Examples
@@ -158,6 +159,9 @@ apicodegen ./openapi.json -o ./src/api.ts --json
 
 # Operation metadata for agents and tooling
 apicodegen ./openapi.json -o ./src/api.ts --manifest ./api-manifest.json
+
+# Markdown reference for agents
+apicodegen ./openapi.json -o ./src/api.ts --agent-docs ./AGENTS.md
 
 # Authenticated, slow, or self-signed spec URL
 apicodegen https://internal.example.com/openapi.json \
@@ -237,6 +241,23 @@ The same spec produces byte-identical manifests. Security entries contain scheme
 names and scopes only, never credentials. With `--check`, the manifest is
 compared and never written. `--manifest` requires a single API config; run it
 once per spec for multi-spec configs.
+
+### Agent docs
+
+`--agent-docs <file>` writes a Markdown reference for agents that will call the
+generated client. It documents the base URL, adaptor, declared auth schemes,
+error mode, output path and every operation:
+
+```markdown
+| Operation | Method | Path | Auth |
+| --- | --- | --- | --- |
+| `getPetById` | GET | `/pet/{petId}` | api_key |
+```
+
+It also explains generated function naming, passing `auth` and `options`, and
+using `baseURL: ''` for a caller-owned HTTP client. The file contains no
+credentials. With `--check`, it is compared and never written; like
+`--manifest`, it requires a single API config.
 
 ### Config file
 
