@@ -106,6 +106,39 @@ git push
 
 The workflow checks for "skip release" in commit message.
 
+## Staged npm publishing
+
+This package uses npm trusted publishing. The npm configuration may require
+staged publishing, which means a tag push uploads the tarball into a *staged*
+state instead of making it public immediately. The release workflow then exits
+with:
+
+```
+E409 Cannot publish over previously staged version "1.0.0"
+```
+
+Treat that as "waiting for maintainer approval", not as a reason to bump the
+version or rebuild. A maintainer with 2FA must approve the exact stage:
+
+```bash
+npm login
+npm stage list @moccona/apicodegen --json   # match packageName + version
+npm stage view <stage-id> --json            # check the tarball/shasum
+npm stage approve <stage-id>                # prompts for 2FA
+```
+
+The npmjs.com package page → **Staged Packages** tab does the same with 2FA.
+
+After approval, verify `npm view @moccona/apicodegen@<version> version`, then
+rerun only the failed job:
+
+```bash
+gh run rerun <run-id> --failed
+```
+
+The publish step sees the version on the registry and skips the upload; the
+next step creates the GitHub Release. Do not re-run all jobs or push a new tag.
+
 ## Troubleshooting
 
 **Release didn't trigger?**
@@ -114,8 +147,12 @@ The workflow checks for "skip release" in commit message.
 - Ensure `package.json` version matches the tag
 
 **npm publish failed?**
-- Verify `NPM_TOKEN` secret exists in repo Settings → Secrets
-- Check token has correct permissions
+- `E409 Cannot publish over previously staged version` → see
+  [Staged npm publishing](#staged-npm-publishing).
+- There is no `NPM_TOKEN` in the workflow; it uses OIDC trusted publishing.
+- If `npm stage list` shows no matching stage, check
+  [npm/cli#9889](https://github.com/npm/cli/issues/9889) before changing
+  anything.
 
 **Version mismatch?**
 - Run `pnpm changeset version` locally before tagging
