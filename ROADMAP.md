@@ -146,7 +146,19 @@
 
 **完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
 
-### v1.1.0 — 生态对齐与 AI 校验基础（规划）
+### v1.1.0 — AI 原生输出（已完成 2026-12）
+
+目标：让生成器直接产出「人可读、agent 可直接消费」的工件。所有能力 opt-in，默认输出不变；不引入 LLM 调用、遥测或运行时依赖。AI 输出先于生态对齐落地，因此下一次发布为 1.1.0。
+
+1. **CLI `--json`**（已完成 2026-12）：`generate` / `--check` / 错误输出统一为稳定 JSON；JSON 模式关闭 ANSI 和 ASCII banner，退出码保持不变。成功、漂移、spec 解析失败三种场景有 CLI e2e 覆盖；人类输出不变。
+2. **API manifest**（JSON 已完成 2026-12；Markdown 未开始）：`--manifest <file>` 输出紧凑的 `api-manifest.json`，包含 operationId、method、path、tags、参数、请求/响应类型、security、baseURL 和生成器版本，并带命名 schema（JSON Schema 片段）与 enum。`--check` 会比较 manifest 且不写入。完成标准：同一 spec 多次生成逐字节一致；manifest 可独立于客户端使用，不包含密钥。可选 `--manifest-format md` 顺延到 v1.2。
+3. **Agent 文档**（已完成 2026-12）：`--agent-docs <file>` 生成 Markdown 参考（`AGENTS.md` / `llms.txt` 可直接使用），说明如何导入客户端、选择 adaptor、传 auth、处理错误和 `baseURL: ''`，并列出 operation 表。内容只来自 spec、manifest 和生成配置；`--check` 会比较且不写入；不包含凭据。
+4. **Tool / function 定义**（已完成 2026-12）：`--tools <file>` 从 manifest 生成通用 JSON Schema 工具定义，包含参数和可选 `body`，命名 schema 会内联展开，可直接适配 OpenAI / Anthropic / MCP。Petstore 每个 operation 生成一个工具；`--check` 会比较且不写入；生成物零运行时依赖。
+5. **`--check --json`**（已完成 2026-12）：漂移文件列表、原因（missing / differs）和退出码都通过 JSON 报告输出，与人类可读输出共用同一份 drift 结果。
+
+**完成标准**：默认输出逐字节不变；每项有 changeset、文档和测试；manifest / tools / agent docs 都有版本字段，便于后续演进。
+
+### v1.2.0 — 生态对齐与工具链（规划）
 
 目标：补齐采用缺口；Zod 同时作为 AI 工具参数校验的基础。每项独立 PR，默认关闭，生成代码保持零运行时依赖（schema / mock 仅在显式开启时输出）。
 
@@ -155,20 +167,9 @@
 - **查询框架集成**（未开始）：先做 TanStack Query，`--client react-query` 生成 hook，底层复用现有 fetch / axios 客户端与 `errorMode` 错误契约。完成标准：hook 类型检查通过，错误分支有测试。
 - **插件 API 最小切片**（未开始）：只开放 `fetchSpec` + `writeFile` 两个钩子，替代 PR #41 的整体方案。完成标准：一个第三方示例 adaptor 接入，公开面快照更新。
 - **输出拆分增强**（未开始）：在 `splitBy: tag` 之外支持按 path 前缀拆分，复用 `filterApis` 的前缀匹配。完成标准：两种拆分生成的文件可互相 import 且通过 `tsc --noEmit`。
+- **Manifest Markdown**（未开始）：`--manifest-format md` 复用 JSON manifest 生成人类可读版本。完成标准：与 JSON manifest 同一数据源，默认 JSON 输出不变。
 
 **完成标准**：各能力有独立 changeset、文档与测试；不改变默认输出。
-
-### v1.2.0 — AI 原生输出（规划）
-
-目标：让生成器直接产出「人可读、agent 可直接消费」的工件。所有能力 opt-in，默认输出不变；不引入 LLM 调用、遥测或运行时依赖。
-
-1. **CLI `--json`**（已完成 2026-12）：`generate` / `--check` / 错误输出统一为稳定 JSON；JSON 模式关闭 ANSI 和 ASCII banner，退出码保持不变。成功、漂移、spec 解析失败三种场景有 CLI e2e 覆盖；人类输出不变。
-2. **API manifest**（JSON 已完成 2026-12；Markdown 未开始）：`--manifest <file>` 输出紧凑的 `api-manifest.json`，包含 operationId、method、path、tags、参数、请求/响应类型、security、baseURL 和生成器版本。`--check` 会比较 manifest 且不写入。完成标准：同一 spec 多次生成逐字节一致；manifest 可独立于客户端使用，不包含密钥。可选 `--manifest-format md` 尚未实现。
-3. **Agent 文档**（已完成 2026-12）：`--agent-docs <file>` 生成 Markdown 参考（`AGENTS.md` / `llms.txt` 可直接使用），说明如何导入客户端、选择 adaptor、传 auth、处理错误和 `baseURL: ''`，并列出 operation 表。内容只来自 spec、manifest 和生成配置；`--check` 会比较且不写入；不包含凭据。
-4. **Tool / function 定义**（已完成 2026-12）：`--tools <file>` 从 manifest 生成通用 JSON Schema 工具定义，包含参数和可选 `body`，命名 schema 会内联展开，可直接适配 OpenAI / Anthropic / MCP。Petstore 每个 operation 生成一个工具；`--check` 会比较且不写入；生成物零运行时依赖。
-5. **`--check --json`**（已完成 2026-12）：漂移文件列表、原因（missing / differs）和退出码都通过 JSON 报告输出，与人类可读输出共用同一份 drift 结果。
-
-**完成标准**：默认输出逐字节不变；每项有 changeset、文档、fixture 和快照测试；manifest / tools / agent docs 都有版本字段，便于后续演进。
 
 ### v1.3.0 — MCP 与 AI 工作流（规划）
 
@@ -177,7 +178,7 @@
 1. **MCP server**（未开始）：新增独立的 `@moccona/apicodegen-mcp`（或 `--mcp` 生成模式），把选定 operation 暴露为 MCP tools；auth 从环境变量读取，支持 `--include-tags` / `--exclude-paths` 做 allowlist。完成标准：MCP Inspector 能列出工具；Petstore 只读调用成功；生成物不包含密钥；未授权 operation 默认不暴露。
 2. **MCP 安全边界**（未开始）：只读 operation 默认优先；写操作必须显式开启；超时、baseURL 和 header 覆盖有明确配置；错误返回结构化结果而不是抛裸异常。完成标准：allowlist、写操作开关、超时和错误路径有测试。
 3. **Operation inspect**（未开始）：`apicodegen inspect <operationId>` 输出该 operation 的参数、请求体、响应、auth 和示例调用，供人和 agent 快速定位。完成标准：支持 JSON 和 Markdown，缺失 operation 时有可用建议。
-4. **插件化 emitter**（未开始）：在 v1.1 最小插件 API 上开放 manifest / tools / MCP 的 emitter 钩子，避免每加一种 AI 工件都改核心。完成标准：至少一个内置 emitter 走插件路径，公开 API 有快照。
+4. **插件化 emitter**（未开始）：在 v1.2 最小插件 API 上开放 manifest / tools / MCP 的 emitter 钩子，避免每加一种 AI 工件都改核心。完成标准：至少一个内置 emitter 走插件路径，公开 API 有快照。
 
 **完成标准**：MCP 包不进入主包依赖；核心生成器仍可零依赖使用；所有 AI 工件可重复生成、可 diff。
 
