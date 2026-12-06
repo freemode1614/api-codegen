@@ -146,11 +146,11 @@
 
 **完成标准**：上述能力全部有测试与文档；`pnpm lint && pnpm typecheck && pnpm test && pnpm build`、`pnpm verify:ts-min` 和真实 spec 矩阵不回归。
 
-### v1.1.0 — 生态对齐（规划，不阻塞 1.0）
+### v1.1.0 — 生态对齐与 AI 校验基础（规划）
 
-按竞品使用频率排序；每项独立 PR，生成代码保持零运行时依赖（schema / mock 仅在显式开启时输出）。
+目标：补齐采用缺口；Zod 同时作为 AI 工具参数校验的基础。每项独立 PR，默认关闭，生成代码保持零运行时依赖（schema / mock 仅在显式开启时输出）。
 
-- **Zod / Valibot schema 输出**（未开始）：显式开关（`--schemas zod`）为请求体与响应生成校验器，复用现有类型命名。完成标准：默认关闭，开启后 Petstore 3.1 fixture 通过运行时校验，关闭时输出逐字节不变。
+- **Zod / Valibot schema 输出**（未开始）：显式开关（`--schemas zod`）为请求体、响应和工具参数生成校验器，复用现有类型命名。AI 相关性：工具调用参数可以直接用生成的 schema 校验。完成标准：默认关闭，开启后 Petstore 3.1 fixture 通过运行时校验，关闭时输出逐字节不变。
 - **MSW mock**（未开始）：按 operation 生成 handler（`--mock msw`）。完成标准：生成 mock 能被 MSW 启动，未匹配请求走 passthrough。
 - **查询框架集成**（未开始）：先做 TanStack Query，`--client react-query` 生成 hook，底层复用现有 fetch / axios 客户端与 `errorMode` 错误契约。完成标准：hook 类型检查通过，错误分支有测试。
 - **插件 API 最小切片**（未开始）：只开放 `fetchSpec` + `writeFile` 两个钩子，替代 PR #41 的整体方案。完成标准：一个第三方示例 adaptor 接入，公开面快照更新。
@@ -158,17 +158,63 @@
 
 **完成标准**：各能力有独立 changeset、文档与测试；不改变默认输出。
 
----
+### v1.2.0 — AI 原生输出（规划）
 
-## 需要拍板的四个问题
+目标：让生成器直接产出「人可读、agent 可直接消费」的工件。所有能力 opt-in，默认输出不变；不引入 LLM 调用、遥测或运行时依赖。
 
-1. **插件 API 何时重启？** PR #41 已关闭且分支删除。建议等 v0.2 / v0.3 的 spec 保真与客户端质量完成后再评估，只做最小切片。
-2. **YAML 依赖换正确性，是否接受？** 建议接受；`yaml` 只影响生成器本身，不影响生成代码的零依赖承诺。
-3. **响应类型要不要破坏性调整？** 已决定：采用附加式 `XxxResponses` 类型映射，函数返回值保持 2xx，不破坏现有调用方；判别联合留到 v0.3 的错误契约再评估。
-4. **发布前是否下调 Node 门槛？** 建议接受 `>= 22.18`：这是采用率的主要瓶颈（竞品普遍 18/20/22），且只影响生成器本身，不改变生成代码。
+1. **CLI `--json`**（未开始）：`generate` / `--check` / 错误输出统一为稳定 JSON；管道下自动关闭 ANSI 和 ASCII banner，退出码保持不变。完成标准：成功、漂移、spec 解析失败三种场景都有 JSON 快照；人类输出不变。
+2. **API manifest**（未开始）：`--manifest <file>` 输出紧凑的 `api-manifest.json`，包含 operationId、method、path、tags、参数、请求/响应类型、security、baseURL 和生成器版本。可选 `--manifest-format md` 输出 Markdown。完成标准：同一 spec 多次生成逐字节一致；manifest 可独立于客户端使用，不包含密钥。
+3. **Agent 文档**（未开始）：`--agent-docs <file>` 生成 `llms.txt` / `AGENTS.md` 片段，说明如何导入客户端、选择 adaptor、传 auth、处理错误和 `baseURL: ''`。完成标准：内容只来自 spec 和生成配置；Petstore fixture 有快照；不写入任何凭据。
+4. **Tool / function 定义**（未开始）：`--tools <file>` 从解析后的 spec 生成通用 JSON Schema 工具定义（复用 manifest 的 operation 元数据），可直接用于 OpenAI / Anthropic / MCP 的 tool schema。先做 JSON Schema，不做各家私有格式。完成标准：Petstore 每个 operation 生成一个工具；参数 schema 能被 JSON Schema 校验器接受；生成物零运行时依赖。
+5. **`--check --json`**（未开始）：把漂移文件列表、原因（missing / differs）和期望版本输出为 JSON，方便 agent 生成修复建议或 CI 注释。完成标准：与人类可读输出共用同一份 drift 结果。
+
+**完成标准**：默认输出逐字节不变；每项有 changeset、文档、fixture 和快照测试；manifest / tools / agent docs 都有版本字段，便于后续演进。
+
+### v1.3.0 — MCP 与 AI 工作流（规划）
+
+目标：让 agent 不止能读客户端，还能安全地调用 API。默认仍是零运行时；MCP 作为独立 opt-in 包或显式输出模式。
+
+1. **MCP server**（未开始）：新增独立的 `@moccona/apicodegen-mcp`（或 `--mcp` 生成模式），把选定 operation 暴露为 MCP tools；auth 从环境变量读取，支持 `--include-tags` / `--exclude-paths` 做 allowlist。完成标准：MCP Inspector 能列出工具；Petstore 只读调用成功；生成物不包含密钥；未授权 operation 默认不暴露。
+2. **MCP 安全边界**（未开始）：只读 operation 默认优先；写操作必须显式开启；超时、baseURL 和 header 覆盖有明确配置；错误返回结构化结果而不是抛裸异常。完成标准：allowlist、写操作开关、超时和错误路径有测试。
+3. **Operation inspect**（未开始）：`apicodegen inspect <operationId>` 输出该 operation 的参数、请求体、响应、auth 和示例调用，供人和 agent 快速定位。完成标准：支持 JSON 和 Markdown，缺失 operation 时有可用建议。
+4. **插件化 emitter**（未开始）：在 v1.1 最小插件 API 上开放 manifest / tools / MCP 的 emitter 钩子，避免每加一种 AI 工件都改核心。完成标准：至少一个内置 emitter 走插件路径，公开 API 有快照。
+
+**完成标准**：MCP 包不进入主包依赖；核心生成器仍可零依赖使用；所有 AI 工件可重复生成、可 diff。
+
+### v2.0.0 — 候选方向（不承诺）
+
+- 插件生态：社区 emitter / adaptor、框架 hooks 统一接口。
+- 多 spec / workspace 输出，按服务拆分客户端和 manifest。
+- 更完整的 OpenAPI 3.1（webhooks、callbacks）与 AsyncAPI 试验。
+- 可选 schema-first 校验层（Zod / Valibot）与生成客户端的深度集成。
+
+## AI 优先原则
+
+这些原则用于判断一个新功能该不该进 roadmap，优先级高于「竞品有所以我们也要有」。
+
+1. **确定性优先**：生成结果稳定、可 diff、无时间戳；`--check` 是 AI 修改代码后的安全网。AI 可以提议改动，CI 负责验证。
+2. **机器可读是一等公民**：CLI 的统计、错误、漂移都应有稳定 JSON；非 TTY 下不输出 ANSI / banner；退出码可依赖。
+3. **上下文也是产物**：manifest、agent docs、tool schema 和客户端一起版本化生成，而不是让 agent 每次重新读完整 OpenAPI。
+4. **默认零依赖，AI 能力 opt-in**：主包继续保持无运行时依赖；Zod、MCP SDK 等只在显式开启或独立包中出现。
+5. **不在生成器里调用 LLM**：生成器只做确定性的解析和代码生成；不做 prompt 执行、不联网补全、不收集遥测。AI 负责使用产物，不负责生成产物。
+6. **安全边界显式**：凭据来自环境变量，不写进 manifest / docs / 代码；MCP 默认只暴露只读 operation；远程 `$ref` 与本地文件的边界保持 1.0 的收紧策略。
+
+### 非目标（至少 v1.x 不做）
+
+- 内置聊天机器人、prompt 管理或 LLM API 调用。
+- 生成客户端默认依赖 AI SDK、MCP SDK 或任何运行时校验库。
+- 托管服务、API 代理、自动改写的「AI 修 spec」。
+- 用 AI 直接 patch 生成文件而不经过类型检查和 `--check`。
+
+## 需要拍板的问题
+
+1. **MCP 放独立包还是生成模式？** 建议独立包 `@moccona/apicodegen-mcp`：主包保持零运行时，MCP SDK 的依赖和版本节奏不拖累生成器。
+2. **Tool schema 先支持哪种格式？** 建议只做通用 JSON Schema，OpenAI / Anthropic / MCP 都能消费；各家私有格式等真实需求出现再加。
+3. **manifest 要不要稳定版本号？** 建议加 `manifestVersion` 和 `generatorVersion`；破坏性字段变更跟 semver 走 major。
+4. **AI 功能先做哪个？** 建议顺序：`--json` → manifest → agent docs → tool definitions → MCP。前三个成本低、能立即改善 agent 使用体验。
 
 ## 跟踪方式
 
-- 每个版本一个 GitHub milestone；issue 标签建议 `area:spec`、`area:client`、`area:cli`、`area:vite`、`area:plugins`、`good first issue`。
+- 每个版本一个 GitHub milestone；issue 标签建议 `area:spec`、`area:client`、`area:cli`、`area:vite`、`area:ai`、`area:plugins`、`good first issue`。
 - 用户可见变更必须带 changeset；发布流程见 [`.agents/skills/releasing/SKILL.md`](./.agents/skills/releasing/SKILL.md)。
 - 每个条目的 Definition of Done：测试 + 文档 + changeset + `pnpm build` 后生成物可用。

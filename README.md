@@ -721,6 +721,8 @@ See [ROADMAP.md](ROADMAP.md) for the detailed, versioned plan:
 
 - **v1.0.0** - Stable contract, auto baseURL, YAML, OpenAPI 3.1 types, auth, error modes, `--check`, multi-file output, request/response type split, Node 22.18
 - **v1.1.0** - Ecosystem parity: Zod, MSW, framework hooks, plugin API, path-prefix splitting
+- **v1.2.0** - AI-native outputs: `--json`, API manifest, agent docs, tool/function schemas
+- **v1.3.0** - MCP server and AI workflows
 
 ---
 
