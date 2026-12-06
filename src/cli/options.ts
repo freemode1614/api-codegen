@@ -19,6 +19,7 @@ export interface CliFlags {
 	timeout?: string;
 	insecure?: boolean;
 	verbose?: boolean;
+	json?: boolean;
 	config?: string;
 }
 

@@ -10,14 +10,43 @@ import {
 	parseRequestOptions,
 } from './cli/request-options.js';
 import { loadConfigs, toProviderOptions } from './core/config.js';
-import { findDrift } from './core/drift.js';
-import { createErrors, isApicodegenError, wrapError } from './core/errors.js';
+import { type DriftIssue, findDrift } from './core/drift.js';
+import {
+	ApicodegenError,
+	createErrors,
+	ErrorCodes,
+	isApicodegenError,
+	wrapError,
+} from './core/errors.js';
 import { runTypeCheck } from './core/typecheck.js';
 import { codeGen } from './openapi/index.js';
 
 const version = packageJson.default.version;
 
 import { logger } from './cli/logger.js';
+
+interface JsonResult {
+	name: string;
+	output: string;
+	status: 'generated' | 'up-to-date' | 'drift';
+	endpoints?: number;
+	schemas?: number;
+	duration?: number;
+	issues?: DriftIssue[];
+	typeCheckErrors?: string[];
+}
+
+interface JsonReport {
+	schemaVersion: 1;
+	command: 'generate' | 'check';
+	status: 'ok' | 'drift' | 'error';
+	results: JsonResult[];
+	error?: unknown;
+}
+
+function writeJson(report: JsonReport): void {
+	process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+}
 
 async function watchAndGenerate(
 	options: Parameters<typeof codeGen>[0],
@@ -150,21 +179,41 @@ cli
 		'Exit non-zero if output differs from the spec, without writing'
 	)
 	.option('--typecheck', 'Type-check generated output')
+	.option('--json', 'Output a stable JSON report instead of human logs')
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option(
 		'--importClientSource <source>',
 		'Import line prepended to the output (required for the axios adaptor)'
 	)
 	.action(async (specArg: string | undefined, options: CliFlags) => {
-		logger.banner(version);
+		const json = options.json === true;
+		if (!json) logger.banner(version);
 
 		if (!specArg && !options.spec && !options.config) {
+			if (json) {
+				writeJson({
+					schemaVersion: 1,
+					command: 'generate',
+					status: 'error',
+					results: [],
+					error: {
+						code: ErrorCodes.CONFIG_INVALID,
+						message: 'No spec or config file provided',
+					},
+				});
+				process.exitCode = 1;
+				return;
+			}
 			logger.info('Usage: apicodegen [options] [spec]');
 			logger.info("Run 'apicodegen --help' for full options.");
 			return;
 		}
 
 		const cliOptions = toCliOverrides(options);
+		const jsonResults: JsonResult[] = [];
+		let jsonCommand: 'generate' | 'check' = options.check
+			? 'check'
+			: 'generate';
 
 		if (specArg) {
 			cliOptions.spec = specArg;
@@ -183,6 +232,17 @@ cli
 				cliOptions,
 			});
 
+			if (json && configs.some((config) => config.watch)) {
+				throw new ApicodegenError({
+					code: ErrorCodes.CONFIG_INVALID,
+					message: '--json cannot be combined with --watch',
+					suggestions: ['Run the watch command without --json'],
+				});
+			}
+			jsonCommand = configs.every((config) => config.check)
+				? 'check'
+				: 'generate';
+
 			const watchers: fs.FSWatcher[] = [];
 
 			for (const config of configs) {
@@ -197,6 +257,7 @@ cli
 				const codeGenOptions = {
 					...toProviderOptions(config),
 					docURL: resolvedDocURL,
+					...(json ? { silent: true } : {}),
 				};
 
 				if (config.watch) {
@@ -207,26 +268,59 @@ cli
 				} else if (config.check) {
 					const result = await codeGen({ ...codeGenOptions, output: '' });
 					const issues = await findDrift(result, config.output);
-					if (issues.length === 0) {
+					if (json) {
+						jsonResults.push({
+							name: config.name,
+							output: config.output,
+							status: issues.length > 0 ? 'drift' : 'up-to-date',
+							...(issues.length > 0 ? { issues } : {}),
+						});
+					} else if (issues.length === 0) {
 						logger.success(`Output is up to date: ${config.output}`);
 					} else {
 						logger.warn(`Output is out of date: ${config.output}`);
 						for (const issue of issues) {
 							logger.warn(`  ${issue.reason}: ${issue.file}`);
 						}
-						process.exitCode = 1;
 					}
+					if (issues.length > 0) process.exitCode = 1;
 				} else {
-					if (isRemoteURL(resolvedDocURL)) {
+					if (!json && isRemoteURL(resolvedDocURL)) {
 						logger.loading(`Fetching spec from ${resolvedDocURL}...`);
 					}
 					const result = await codeGen(codeGenOptions);
 					const { endpoints, schemas, duration } = result.stats;
-					logger.success(
-						`Generated ${config.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
-					);
-					await checkOutput(config.output, config.typeCheck);
+					if (json) {
+						const typeCheckErrors = config.typeCheck
+							? await runTypeCheck(config.output)
+							: [];
+						jsonResults.push({
+							name: config.name,
+							output: config.output,
+							status: 'generated',
+							endpoints,
+							schemas,
+							duration,
+							...(typeCheckErrors.length > 0 ? { typeCheckErrors } : {}),
+						});
+					} else {
+						logger.success(
+							`Generated ${config.output} (${endpoints} endpoints, ${schemas} schemas) ${duration}ms`
+						);
+						await checkOutput(config.output, config.typeCheck);
+					}
 				}
+			}
+
+			if (json) {
+				writeJson({
+					schemaVersion: 1,
+					command: jsonCommand,
+					status: jsonResults.some((result) => result.status === 'drift')
+						? 'drift'
+						: 'ok',
+					results: jsonResults,
+				});
 			}
 
 			if (watchers.length > 0) {
@@ -240,14 +334,22 @@ cli
 				process.on('SIGTERM', shutdown);
 			}
 		} catch (error) {
-			if (isApicodegenError(error)) {
-				logger.error(error, options.verbose);
-			} else {
-				const wrapped = wrapError(error, {
-					code: 'E_GENERATION_FAILED',
-					message: 'An unexpected error occurred',
+			const normalized = isApicodegenError(error)
+				? error
+				: wrapError(error, {
+						code: 'E_GENERATION_FAILED',
+						message: 'An unexpected error occurred',
+					});
+			if (json) {
+				writeJson({
+					schemaVersion: 1,
+					command: jsonCommand,
+					status: 'error',
+					results: jsonResults,
+					error: normalized.toJSON(),
 				});
-				logger.error(wrapped, options.verbose);
+			} else {
+				logger.error(normalized, options.verbose);
 			}
 			process.exit(1);
 		}
