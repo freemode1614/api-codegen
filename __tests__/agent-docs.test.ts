@@ -5,6 +5,8 @@ import type { ApiManifest } from '../src/openapi/manifest.js';
 const manifest: ApiManifest = {
 	manifestVersion: 1,
 	generatorVersion: '1.2.3',
+	schemas: {},
+	enums: {},
 	operations: [
 		{
 			operationId: 'listPets',

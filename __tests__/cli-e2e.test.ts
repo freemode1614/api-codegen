@@ -257,6 +257,23 @@ describe('CLI end-to-end', () => {
 			baseURL: 'http://petstore.swagger.io/v2',
 		});
 		expect(manifest.operations).toHaveLength(20);
+		expect(manifest.enums.PetStatus).toEqual([
+			'available',
+			'pending',
+			'sold',
+		]);
+		expect(manifest.schemas.Pet).toMatchObject({
+			type: 'object',
+			properties: {
+				category: { $ref: '#/schemas/Category' },
+				tags: {
+					type: 'array',
+					items: { $ref: '#/schemas/Tag' },
+				},
+				status: { enum: ['available', 'pending', 'sold'] },
+			},
+			required: ['name', 'photoUrls'],
+		});
 		expect(
 			manifest.operations.find(
 				(operation: { operationId: string }) =>
