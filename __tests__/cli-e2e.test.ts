@@ -240,4 +240,75 @@ describe('CLI end-to-end', () => {
 			error: { code: 'E_SPEC_PARSE_FAILED' },
 		});
 	});
+
+	it('--manifest writes stable operation metadata', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const manifestPath = path.join(tmpRoot, 'api-manifest.json');
+		const args = ['-s', spec, '-o', output, '--manifest', manifestPath];
+
+		const result = await run(args);
+		expect(result.code).toBe(0);
+		const first = await fs.readFile(manifestPath, 'utf8');
+		const manifest = JSON.parse(first);
+
+		expect(manifest).toMatchObject({
+			manifestVersion: 1,
+			generatorVersion: expect.any(String),
+			baseURL: 'http://petstore.swagger.io/v2',
+		});
+		expect(manifest.operations).toHaveLength(20);
+		expect(
+			manifest.operations.find(
+				(operation: { operationId: string }) =>
+					operation.operationId === 'getPetById'
+			)
+		).toEqual({
+			operationId: 'getPetById',
+			method: 'get',
+			path: '/pet/{petId}',
+			tags: ['pet'],
+			parameters: [
+				{ name: 'petId', in: 'path', required: true, type: 'integer' },
+			],
+			requestBody: [],
+			responses: [
+				{ status: '200', mediaType: 'application/xml', type: 'Pet' },
+				{ status: '200', mediaType: 'application/json', type: 'Pet' },
+			],
+			security: [{ api_key: [] }],
+		});
+
+		await run(args);
+		expect(await fs.readFile(manifestPath, 'utf8')).toBe(first);
+	});
+
+	it('--check compares the manifest without writing it', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const manifestPath = path.join(tmpRoot, 'api-manifest.json');
+		const args = [
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--manifest',
+			manifestPath,
+			'--check',
+		];
+
+		await run(['-s', spec, '-o', output, '--manifest', manifestPath]);
+		const inSync = await run(args);
+		expect(inSync.code).toBe(0);
+
+		await fs.appendFile(manifestPath, '\n');
+		const stale = await run(args);
+		expect(stale.code).toBe(1);
+		expect(stale.stdout).toContain('out of date');
+		expect(stale.stdout).toContain(manifestPath);
+
+		await fs.rm(manifestPath);
+		const missing = await run(args);
+		expect(missing.code).toBe(1);
+		expect(missing.stdout).toContain('missing');
+		await expect(fs.access(manifestPath)).rejects.toThrow();
+	});
 });

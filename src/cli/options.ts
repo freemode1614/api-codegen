@@ -20,6 +20,7 @@ export interface CliFlags {
 	insecure?: boolean;
 	verbose?: boolean;
 	json?: boolean;
+	manifest?: string;
 	config?: string;
 }
 

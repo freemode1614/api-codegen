@@ -124,6 +124,7 @@ pnpm add -D @moccona/apicodegen
 | `--check` | | Exit non-zero if output is out of date; never writes | `false` |
 | `--typecheck` | | Type-check the generated output | `false` |
 | `--json` | | Emit a stable JSON report instead of human logs | `false` |
+| `--manifest` | | Write an `api-manifest.json` with operation metadata | - |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
 ### Examples
@@ -154,6 +155,9 @@ apicodegen ./openapi.json -o ./src/api.ts --check
 
 # Machine-readable report for scripts and agents
 apicodegen ./openapi.json -o ./src/api.ts --json
+
+# Operation metadata for agents and tooling
+apicodegen ./openapi.json -o ./src/api.ts --manifest ./api-manifest.json
 
 # Authenticated, slow, or self-signed spec URL
 apicodegen https://internal.example.com/openapi.json \
@@ -198,6 +202,41 @@ keeps the same exit codes. Use it from scripts, CI annotations or agents:
 `status` is `ok`, `drift` or `error`. Generation results also include
 `endpoints`, `schemas` and `duration`; failures include an `error` object with a
 stable `code`.
+
+### API manifest
+
+`--manifest <file>` writes compact operation metadata next to the generated
+client. It is derived from the same parsed spec, so filtering, split modes and
+`readOnly` / `writeOnly` variants are reflected:
+
+```json
+{
+  "manifestVersion": 1,
+  "generatorVersion": "1.x.y",
+  "baseURL": "https://api.example.com",
+  "operations": [
+    {
+      "operationId": "getPetById",
+      "method": "get",
+      "path": "/pet/{petId}",
+      "tags": ["pet"],
+      "parameters": [
+        { "name": "petId", "in": "path", "required": true, "type": "integer" }
+      ],
+      "requestBody": [],
+      "responses": [
+        { "status": "200", "mediaType": "application/json", "type": "Pet" }
+      ],
+      "security": [{ "api_key": [] }]
+    }
+  ]
+}
+```
+
+The same spec produces byte-identical manifests. Security entries contain scheme
+names and scopes only, never credentials. With `--check`, the manifest is
+compared and never written. `--manifest` requires a single API config; run it
+once per spec for multi-spec configs.
 
 ### Config file
 
