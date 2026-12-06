@@ -1,5 +1,22 @@
 # @moccona/apicodegen
 
+## 1.1.0
+
+### Minor Changes
+
+- 45557a6: Add `--agent-docs <file>` to write a Markdown reference for agents: base URL,
+  adaptor, auth schemes, error mode, function naming and the operation table.
+  `--check` compares the file without writing it.
+- 41a15e6: Add `--manifest <file>` to write stable operation metadata (`operationId`,
+  method, path, tags, parameters, request/response types, security, baseURL) for
+  agents and tooling. The manifest also includes named schemas as JSON Schema
+  fragments and named enums. `--check` compares the manifest without writing it.
+- 87e5d75: Add `--json` for a stable, machine-readable report of generation, drift checks
+  and errors, with no banner or ANSI output on stdout.
+- 605efbc: Add `--tools <file>` to write one JSON Schema tool per operation for agents,
+  OpenAI/Anthropic adapters or MCP. Tool inputs include parameters and an optional
+  request `body`; named schemas are inlined and `--check` compares without writing.
+
 ## 1.0.0
 
 ### Major Changes
@@ -148,8 +165,8 @@ a few CLI defaults now behave differently. Read
   Parsing goes through one shared JSON-first/YAML-fallback path, so
   `E_SPEC_PARSE_FAILED` keeps its location and suggestions.
 
- The `yaml` package is
-  only used by the generator; generated clients stay dependency-free.
+The `yaml` package is
+only used by the generator; generated clients stay dependency-free.
 
 ### Patch Changes
 
