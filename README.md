@@ -126,6 +126,7 @@ pnpm add -D @moccona/apicodegen
 | `--json` | | Emit a stable JSON report instead of human logs | `false` |
 | `--manifest` | | Write an `api-manifest.json` with operation metadata | - |
 | `--agent-docs` | | Write a Markdown reference for agents using the client | - |
+| `--tools` | | Write JSON Schema tool definitions for the API operations | - |
 | `--verbose` | `-v` | Enable verbose logging | `false` |
 
 ### Examples
@@ -162,6 +163,9 @@ apicodegen ./openapi.json -o ./src/api.ts --manifest ./api-manifest.json
 
 # Markdown reference for agents
 apicodegen ./openapi.json -o ./src/api.ts --agent-docs ./AGENTS.md
+
+# JSON Schema tool definitions
+apicodegen ./openapi.json -o ./src/api.ts --tools ./tools.json
 
 # Authenticated, slow, or self-signed spec URL
 apicodegen https://internal.example.com/openapi.json \
@@ -262,6 +266,35 @@ It also explains generated function naming, passing `auth` and `options`, and
 using `baseURL: ''` for a caller-owned HTTP client. The file contains no
 credentials. With `--check`, it is compared and never written; like
 `--manifest`, it requires a single API config.
+
+### Tool definitions
+
+`--tools <file>` writes one JSON Schema tool per operation. The file is a
+provider-neutral envelope; adapt it to OpenAI, Anthropic or MCP if needed:
+
+```json
+{
+  "toolVersion": 1,
+  "generatorVersion": "1.x.y",
+  "tools": [
+    {
+      "name": "getPetById",
+      "description": "Find pet by ID — GET /pet/{petId}",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "petId": { "type": "integer", "format": "int64" } },
+        "required": ["petId"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
+```
+
+Input schemas include path, query and header parameters plus an optional
+`body` property for JSON request bodies. Named schemas are inlined, so the file
+does not depend on external `$ref`s. With `--check`, it is compared and never
+written.
 
 ### Config file
 

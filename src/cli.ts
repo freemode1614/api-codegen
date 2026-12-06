@@ -22,6 +22,7 @@ import { runTypeCheck } from './core/typecheck.js';
 import { buildAgentDocs } from './openapi/agent-docs.js';
 import { codeGen } from './openapi/index.js';
 import type { ApiManifest } from './openapi/manifest.js';
+import { buildTools } from './openapi/tools.js';
 
 const version = packageJson.default.version;
 
@@ -52,6 +53,10 @@ function writeJson(report: JsonReport): void {
 
 function manifestJson(manifest: ApiManifest): string {
 	return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+function toolsJson(manifest: ApiManifest): string {
+	return `${JSON.stringify(buildTools(manifest), null, 2)}\n`;
 }
 
 async function writeManifest(
@@ -224,6 +229,10 @@ cli
 		'--agent-docs <file>',
 		'Write a Markdown reference for agents using the client'
 	)
+	.option(
+		'--tools <file>',
+		'Write JSON Schema tool definitions for the API operations'
+	)
 	.option('-v, --verbose', 'Enable verbose logging')
 	.option(
 		'--importClientSource <source>',
@@ -259,6 +268,9 @@ cli
 			: undefined;
 		const agentDocsPath = options.agentDocs
 			? path.resolve(process.cwd(), options.agentDocs)
+			: undefined;
+		const toolsPath = options.tools
+			? path.resolve(process.cwd(), options.tools)
 			: undefined;
 		const jsonResults: JsonResult[] = [];
 		let jsonCommand: 'generate' | 'check' = options.check
@@ -303,6 +315,13 @@ cli
 					suggestions: ['Run the command once per spec instead'],
 				});
 			}
+			if (toolsPath && configs.length > 1) {
+				throw new ApicodegenError({
+					code: ErrorCodes.CONFIG_INVALID,
+					message: '--tools requires a single API config',
+					suggestions: ['Run the command once per spec instead'],
+				});
+			}
 			jsonCommand = configs.every((config) => config.check)
 				? 'check'
 				: 'generate';
@@ -337,6 +356,9 @@ cli
 							buildAgentDocs(manifest, docsOptions)
 						);
 					}
+					if (toolsPath && manifest) {
+						await fs.outputFile(toolsPath, toolsJson(manifest));
+					}
 				};
 
 				if (config.watch) {
@@ -360,6 +382,9 @@ cli
 									agentDocsPath,
 									buildAgentDocs(result.manifest, docsOptions)
 								)
+							: []),
+						...(toolsPath && result.manifest
+							? await findFileDrift(toolsPath, toolsJson(result.manifest))
 							: []),
 					];
 					if (json) {

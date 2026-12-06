@@ -16,12 +16,15 @@ export interface ManifestParameter {
 	in: string;
 	required: boolean;
 	type: string;
+	description?: string;
+	schema?: JsonSchema;
 }
 
 /** One request or response payload. */
 export interface ManifestMediaType {
 	mediaType: string;
 	type: string;
+	schema?: JsonSchema;
 }
 
 /** One declared response status and its payloads. */
@@ -35,6 +38,8 @@ export interface ManifestOperation {
 	method: string;
 	path: string;
 	tags: string[];
+	summary?: string;
+	description?: string;
 	parameters: ManifestParameter[];
 	requestBody: ManifestMediaType[];
 	responses: ManifestResponse[];
@@ -185,12 +190,19 @@ function schemaType(schema: SchemaObject | undefined): string {
 	return typeof value.type === 'string' ? value.type : 'unknown';
 }
 
-function parameter(parameter: ParameterObject): ManifestParameter {
+function parameter(
+	parameter: ParameterObject,
+	context: SchemaContext
+): ManifestParameter {
 	return {
 		name: parameter.name,
 		in: parameter.in ?? 'body',
 		required: parameter.required === true,
 		type: schemaType(parameter.schema),
+		...(parameter.description ? { description: parameter.description } : {}),
+		...(parameter.schema
+			? { schema: schemaToJson(parameter.schema, context) }
+			: {}),
 	};
 }
 
@@ -229,12 +241,18 @@ export function buildManifest(
 							status,
 							mediaType: entry.type,
 							type: schemaType(entry.schema),
+							...(entry.schema
+								? { schema: schemaToJson(entry.schema, context) }
+								: {}),
 						}))
 					)
 				: (operation.responses ?? []).map((entry) => ({
 						status: 'default',
 						mediaType: entry.type,
 						type: schemaType(entry.schema),
+						...(entry.schema
+							? { schema: schemaToJson(entry.schema, context) }
+							: {}),
 					}));
 
 			operations.push({
@@ -243,12 +261,19 @@ export function buildManifest(
 				method: operation.method,
 				path,
 				tags: operation.tags ?? [],
-				parameters: (operation.parameters ?? []).map(parameter),
+				...(operation.summary ? { summary: operation.summary } : {}),
+				...(operation.description
+					? { description: operation.description }
+					: {}),
+				parameters: (operation.parameters ?? []).map((entry) =>
+					parameter(entry, context)
+				),
 				requestBody: (operation.requestBody ?? [])
 					.filter((entry) => entry.schema)
 					.map((entry) => ({
 						mediaType: entry.type,
 						type: schemaType(entry.schema),
+						schema: schemaToJson(entry.schema, context),
 					})),
 				responses: responseTypes,
 				security: operation.security ?? [],

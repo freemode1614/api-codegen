@@ -22,6 +22,7 @@ export interface CliFlags {
 	json?: boolean;
 	manifest?: string;
 	agentDocs?: string;
+	tools?: string;
 	config?: string;
 }
 
