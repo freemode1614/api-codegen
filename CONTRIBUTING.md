@@ -74,7 +74,7 @@ The published artifact is generated from `src/` via `tsdown` into `npm/`.
 
 ### Prerequisites
 
-- **Node.js ≥ 24** (see `engines` in `package.json`)
+- **Node.js ≥ 22.18** (see `engines` in `package.json`)
 - **pnpm 10.x** (`corepack enable && corepack prepare pnpm@10.9.0 --activate`)
 - A POSIX shell (Linux/macOS/WSL)
 
@@ -191,7 +191,7 @@ the condensed version:
 ### Modules & dependencies
 
 - ESM only (`"type": "module"`). No CommonJS in `src/`.
-- Runtime target: Node ≥ 24, ES2022.
+- Runtime target: Node ≥ 22.18, ES2022.
 - New dependencies require maintainer review. Update `peerDependencies`
   when touching integration surfaces (Vite, Prettier, TypeScript).
 
@@ -337,7 +337,7 @@ Discussions in non-English are welcome, but English is preferred for searchabili
 
 #### 前置依赖
 
-- **Node.js ≥ 24**（见 `package.json` 中的 `engines`）
+- **Node.js ≥ 22.18**（见 `package.json` 中的 `engines`）
 - **pnpm 10.x**（`corepack enable && corepack prepare pnpm@10.9.0 --activate`）
 - POSIX 兼容的 shell（Linux / macOS / WSL）
 
@@ -445,7 +445,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 #### 模块与依赖
 
 - 纯 ESM（`"type": "module"`），`src/` 内禁止 CommonJS。
-- 运行时目标：Node ≥ 24，ES2022。
+- 运行时目标：Node ≥ 22.18，ES2022。
 - 新增依赖需维护者评审；触及集成面（Vite、Prettier、TypeScript）时同步更新 `peerDependencies`。
 
 #### 代码风格

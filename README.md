@@ -4,7 +4,7 @@ A powerful OpenAPI code generator that automatically generates TypeScript API cl
 
 [![npm version](https://badge.fury.io/js/@moccona%2Fapicodegen.svg)](https://www.npmjs.com/package/@moccona/apicodegen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D24-blue.svg)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.18-blue.svg)](https://nodejs.org)
 [![Test](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/freemode1614/api-codegen)
 [![Build](https://img.shields.io/badge/build-tsdown-blue)](https://github.com/freemode1614/api-codegen)
 
@@ -153,7 +153,7 @@ apicodegen https://internal.example.com/openapi.json \
 
 `apicodegen.config.{json,js,mjs,ts}` (or `package.json` → `apicodegen`) is
 loaded automatically; precedence is defaults < env < config file < CLI.
-TypeScript configs use Node 24's native type stripping, so keep them to
+TypeScript configs use Node 22.18+'s native type stripping, so keep them to
 erasable syntax (no enums/namespaces).
 
 ```ts
@@ -626,7 +626,7 @@ npx @moccona/apicodegen <url> -o ./src/api.ts
   `importClientSource`; see [Bring Your Own HTTP Client](#bring-your-own-http-client)
 
 **Vite plugin not generating files**
-- Ensure Node.js 24+ is installed
+- Ensure Node.js 22.18+ is installed
 - Check that all required options (`name`, `output`) are provided
 - Set `verbose: true` in plugin options
 
