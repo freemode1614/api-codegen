@@ -231,10 +231,13 @@ workflow is fully automated (`.github/workflows/release.yml`):
 ```bash
 pnpm changeset          # add an entry
 pnpm version            # bump versions, update CHANGELOG.md
-pnpm publish            # cut the release via CI on tag push
+git tag vX.Y.Z && git push origin vX.Y.Z   # tag push triggers CI publish
 ```
 
-- Releases are tagged `vX.Y.Z` and pushed automatically.
+- Releases are tagged `vX.Y.Z`; the tag push publishes to npm and creates the
+  GitHub Release.
+- Unattended publishing requires the npm trusted publisher to allow
+  `npm publish`; see `.agents/skills/releasing/SKILL.md`.
 - `main` is always releasable; never merge a red CI.
 - Breaking changes require a `major` bump and a `BREAKING CHANGE:` footer
   in the commit message **or** a `major` changeset.
@@ -484,10 +487,12 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```bash
 pnpm changeset          # 新增变更条目
 pnpm version            # 提升版本号、更新 CHANGELOG.md
-pnpm publish            # 推送 tag 后由 CI 完成发布
+git tag vX.Y.Z && git push origin vX.Y.Z   # 推送 tag 后由 CI 发布
 ```
 
-- 发布标签为 `vX.Y.Z`，由 CI 自动推送。
+- 发布标签为 `vX.Y.Z`；推送 tag 后由 CI 发布 npm 并创建 GitHub Release。
+- 无人值守发布需要 npm trusted publisher 允许 `npm publish`，
+  见 `.agents/skills/releasing/SKILL.md`。
 - `main` 必须始终处于可发布状态：永远不要合入红 CI。
 - 破坏性变更需要 `major` 提升，并在 commit 信息中加 `BREAKING CHANGE:` 注脚
   **或**新建一条 `major` changeset。

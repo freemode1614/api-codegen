@@ -13,6 +13,7 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
       contents: write
@@ -30,6 +31,21 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Verify tag
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "$tag_version" != "$pkg_version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${pkg_version}"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag ${GITHUB_REF_NAME} points at a commit that is not on main"
+            exit 1
+          fi
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -43,6 +59,14 @@ jobs:
       # its own upload and died with E409 — a red run for a publish that had
       # actually succeeded. `npm publish` exits 0 on success and never
       # publishes twice on its own.
+      #
+      # `--ignore-scripts` is safe because the build already ran above; it
+      # stops npm from rebuilding and running husky during publish.
+      #
+      # Unattended releases require the npm trusted publisher to allow
+      # `npm publish`. With the default stage-only configuration the upload is
+      # staged and needs a maintainer 2FA approval; see
+      # `.agents/skills/releasing/SKILL.md`.
       - name: Publish to npm
         run: |
           set -euo pipefail
@@ -57,9 +81,30 @@ jobs:
             exit 0
           fi
           echo "Publishing @moccona/apicodegen@${pkg_version}"
-          npm publish --provenance
+          if ! npm publish --provenance --ignore-scripts --access public 2>&1 | tee /tmp/npm-publish.log; then
+            if grep -q 'E409.*previously staged' /tmp/npm-publish.log; then
+              echo "::error::npm staged @moccona/apicodegen@${pkg_version} and is waiting for maintainer approval."
+              echo "::error::Approve it with: npm stage list @moccona/apicodegen --json && npm stage approve <stage-id>"
+              echo "::error::Then rerun this failed job. For unattended releases, allow 'npm publish' on the npm trusted publisher."
+            fi
+            exit 1
+          fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify npm visibility
+        run: |
+          set -euo pipefail
+          pkg_version="$(node -p "require('./package.json').version")"
+          for _ in $(seq 1 24); do
+            if npm view "@moccona/apicodegen@${pkg_version}" version >/dev/null 2>&1; then
+              echo "@moccona/apicodegen@${pkg_version} is public"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::@moccona/apicodegen@${pkg_version} is not public yet"
+          exit 1
 
       - name: Create GitHub Release
         env:
