@@ -284,13 +284,32 @@ describe('CLI end-to-end', () => {
 			method: 'get',
 			path: '/pet/{petId}',
 			tags: ['pet'],
+			summary: 'Find pet by ID',
+			description: 'Returns a single pet',
 			parameters: [
-				{ name: 'petId', in: 'path', required: true, type: 'integer' },
+				{
+					name: 'petId',
+					in: 'path',
+					required: true,
+					type: 'integer',
+					description: 'ID of pet to return',
+					schema: { type: 'integer', format: 'int64' },
+				},
 			],
 			requestBody: [],
 			responses: [
-				{ status: '200', mediaType: 'application/xml', type: 'Pet' },
-				{ status: '200', mediaType: 'application/json', type: 'Pet' },
+				{
+					status: '200',
+					mediaType: 'application/xml',
+					type: 'Pet',
+					schema: { $ref: '#/schemas/Pet' },
+				},
+				{
+					status: '200',
+					mediaType: 'application/json',
+					type: 'Pet',
+					schema: { $ref: '#/schemas/Pet' },
+				},
 			],
 			security: [{ api_key: [] }],
 		});
@@ -378,5 +397,76 @@ describe('CLI end-to-end', () => {
 		expect(missing.code).toBe(1);
 		expect(missing.stdout).toContain('missing');
 		await expect(fs.access(docsPath)).rejects.toThrow();
+	});
+
+	it('--tools writes stable JSON Schema tool definitions', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const toolsPath = path.join(tmpRoot, 'tools.json');
+		const args = ['-s', spec, '-o', output, '--tools', toolsPath];
+
+		const result = await run(args);
+		expect(result.code).toBe(0);
+		const first = await fs.readFile(toolsPath, 'utf8');
+		const file = JSON.parse(first);
+
+		expect(file).toMatchObject({
+			toolVersion: 1,
+			generatorVersion: expect.any(String),
+		});
+		expect(file.tools).toHaveLength(20);
+		expect(
+			file.tools.find((tool: { name: string }) => tool.name === 'getPetById')
+		).toEqual({
+			name: 'getPetById',
+			description: 'Find pet by ID — GET /pet/{petId}',
+			inputSchema: {
+				type: 'object',
+				properties: {
+					petId: {
+						type: 'integer',
+						format: 'int64',
+						description: 'ID of pet to return',
+					},
+				},
+				required: ['petId'],
+				additionalProperties: false,
+			},
+		});
+		expect(
+			file.tools.find((tool: { name: string }) => tool.name === 'addPet')
+				.inputSchema.properties.body
+		).toMatchObject({
+			type: 'object',
+			properties: {
+				name: { type: 'string' },
+				status: { enum: ['available', 'pending', 'sold'] },
+			},
+			required: ['name', 'photoUrls'],
+		});
+
+		await run(args);
+		expect(await fs.readFile(toolsPath, 'utf8')).toBe(first);
+	});
+
+	it('--check compares tools without writing them', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const toolsPath = path.join(tmpRoot, 'tools.json');
+		const args = ['-s', spec, '-o', output, '--tools', toolsPath, '--check'];
+
+		await run(['-s', spec, '-o', output, '--tools', toolsPath]);
+		const inSync = await run(args);
+		expect(inSync.code).toBe(0);
+
+		await fs.appendFile(toolsPath, '\n');
+		const stale = await run(args);
+		expect(stale.code).toBe(1);
+		expect(stale.stdout).toContain('out of date');
+		expect(stale.stdout).toContain(toolsPath);
+
+		await fs.rm(toolsPath);
+		const missing = await run(args);
+		expect(missing.code).toBe(1);
+		expect(missing.stdout).toContain('missing');
+		await expect(fs.access(toolsPath)).rejects.toThrow();
 	});
 });
