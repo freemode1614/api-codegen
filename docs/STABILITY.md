@@ -35,5 +35,5 @@ never changes a package import in generated files.
 
 ## Minimum versions
 
-- Node.js >= 24
+- Node.js >= 22.18
 - TypeScript >= 5.x (verified by `pnpm verify:ts-min`)
