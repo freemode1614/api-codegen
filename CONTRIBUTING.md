@@ -239,6 +239,9 @@ git tag vX.Y.Z && git push origin vX.Y.Z   # tag push triggers CI publish
 - Unattended publishing requires the npm trusted publisher to allow
   `npm publish`; see `.agents/skills/releasing/SKILL.md`.
 - `main` is always releasable; never merge a red CI.
+- `1.1.x` is feature-frozen: only bugfix `patch` changesets are accepted. New
+  features need a decision to restart the roadmap first; don't add them in a
+  drive-by PR.
 - Breaking changes require a `major` bump and a `BREAKING CHANGE:` footer
   in the commit message **or** a `major` changeset.
 
@@ -494,6 +497,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z   # 推送 tag 后由 CI 发布
 - 无人值守发布需要 npm trusted publisher 允许 `npm publish`，
   见 `.agents/skills/releasing/SKILL.md`。
 - `main` 必须始终处于可发布状态：永远不要合入红 CI。
+- `1.1.x` 处于功能冻结状态：只接受 bugfix 的 `patch` changeset。新增功能需先
+  决定是否重启 roadmap，不要在顺手 PR 里夹带。
 - 破坏性变更需要 `major` 提升，并在 commit 信息中加 `BREAKING CHANGE:` 注脚
   **或**新建一条 `major` changeset。
 
