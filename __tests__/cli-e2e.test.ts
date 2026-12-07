@@ -469,4 +469,47 @@ describe('CLI end-to-end', () => {
 		expect(missing.stdout).toContain('missing');
 		await expect(fs.access(toolsPath)).rejects.toThrow();
 	});
+
+	it('--json rejects --watch with a structured error', async () => {
+		const output = path.join(tmpRoot, 'api.ts');
+		const result = await run([
+			'-s',
+			spec,
+			'-o',
+			output,
+			'--json',
+			'--watch',
+		]);
+
+		expect(result.code).toBe(1);
+		expect(JSON.parse(result.stdout)).toMatchObject({
+			status: 'error',
+			error: { code: 'E_CONFIG_INVALID' },
+		});
+	});
+
+	it('artifact flags require a single API config', async () => {
+		const configPath = path.join(tmpRoot, 'apicodegen.config.json');
+		const specPath = path.resolve(spec);
+		await fs.writeFile(
+			configPath,
+			JSON.stringify({
+				specs: [
+					{ spec: specPath, output: path.join(tmpRoot, 'a.ts') },
+					{ spec: specPath, output: path.join(tmpRoot, 'b.ts') },
+				],
+			})
+		);
+
+		for (const flag of ['--manifest', '--agent-docs', '--tools']) {
+			const target = path.join(tmpRoot, `out-${flag.slice(2)}.txt`);
+			const result = await run(['--config', configPath, flag, target]);
+
+			expect(result.code, flag).toBe(1);
+			expect(result.stdout + result.stderr, flag).toContain(
+				'single API config'
+			);
+			await expect(fs.access(target), flag).rejects.toThrow();
+		}
+	});
 });
