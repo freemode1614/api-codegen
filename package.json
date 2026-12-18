@@ -67,7 +67,7 @@
   },
   "dependencies": {
     "@moccona/logger": "^0.0.2",
-    "commander": "^13.1.0",
+    "commander": "^15.1.0",
     "execa": "^9.5.2",
     "fs-extra": "^11.4.1",
     "openapi-types": "^12.1.3",
